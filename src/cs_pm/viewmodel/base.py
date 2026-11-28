@@ -27,6 +27,9 @@ from cs_pm.models.enums import Tone
 
 logger = logging.getLogger(__name__)
 
+_DESTROYED_SESSION = "destroyed session"
+"""Flet 在会话被回收后从 ``Page.session`` 抛出的异常特征。"""
+
 __all__ = [
     "Notice",
     "PlatformAction",
@@ -95,6 +98,24 @@ class ViewModel[T](ui.Observable):
         """整体替换状态；内容相同时不触发重渲染。"""
         if state != self.state:
             self.state = state
+
+    def _notify(self, field: str | None) -> None:
+        """通知订阅者；UI 会话已销毁时只记录日志，不打断后台任务。
+
+        提交、探测仓库这类任务跑得比界面久：FletApp 重连或用户关掉页签会销毁
+        子会话，而任务在 ``await`` 之后仍会 ``update()``。此刻挂在视图模型上的
+        组件订阅还在，重渲染调度去取 ``Page.session`` 就会抛 ``RuntimeError``，
+        异常穿出 ``run_task``，连正常的业务收尾都被截断。
+
+        界面既然已经不存在，通知就没有意义；**状态照常更新**，任务继续跑完。
+        只吞掉这一类异常 —— 订阅者自己抛出的其他错误必须照旧暴露。
+        """
+        try:
+            super()._notify(field)
+        except RuntimeError as exc:
+            if _DESTROYED_SESSION not in str(exc).lower():
+                raise
+            logger.debug("忽略已销毁会话的 UI 通知：%s", exc)
 
     # ------------------------------------------------------------------ 通知
     def notify(self, message: str, tone: Tone = Tone.SUCCESS) -> None:
