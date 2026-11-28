@@ -27,7 +27,6 @@ from ui import (
     Alignment,
     Border,
     BorderSide,
-    Colors,
     Column,
     Container,
     CrossAxisAlignment,
@@ -35,6 +34,8 @@ from ui import (
     FontWeight,
     Icon,
     Icons,
+    Menu,
+    MenuItem,
     Padding,
     ProgressBar,
     Row,
@@ -66,6 +67,33 @@ _NAV_ITEMS: tuple[tuple[Tab, str, str, str], ...] = (
 )
 
 _SHORTCUT_HINT = "Ctrl+1~5 切换 · Ctrl+N 新建 · F5 刷新"
+
+
+def _menu_items(state: AppState) -> list[MenuItem]:
+    """把页签定义翻译成 cs-ui 菜单树。
+
+    抽成纯函数有两个好处：视图只负责装配，菜单内容可脱离 Flet 会话直接测试；
+    选中图标与待提交数徽标都只在这里决定，"侧栏显示什么"有单一出处。
+
+    徽标只给「提交」一项：它是唯一会随仓库状态增减的数字，其余页签给空徽标
+    只会让侧栏看起来像仪表盘，反而淹没真正需要关注的那个数。
+    """
+    items: list[MenuItem] = []
+    for tab, icon, selected_icon, label in _NAV_ITEMS:
+        badge = (
+            str(state.dirty_files)
+            if tab is Tab.COMMIT and state.dirty_files
+            else None
+        )
+        items.append(
+            MenuItem(
+                key=tab.value,
+                text=label,
+                icon=selected_icon if state.tab is tab else icon,
+                badge=badge,
+            )
+        )
+    return items
 
 
 @guarded
@@ -100,6 +128,9 @@ def AppShell(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
     return Row(
         spacing=0,
         expand=True,
+        # 默认 CENTER 会让侧栏按内容高度垂直居中，底部工具条被挤出可视区；
+        # 拉伸到全高后，栏内的 Container(expand=True) 才能把工具条顶到栏底。
+        vertical_alignment=ui.CrossAxisAlignment.STRETCH,
         controls=[
             _sidebar(state=state, vm=vm, theme=theme),
             Column(
@@ -115,8 +146,29 @@ def AppShell(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
 
 
 # --------------------------------------------------------------------------- 侧栏
-def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> Container:
-    """侧栏与页面同色、只用一条发丝线分隔：视觉上"通透"，注意力留给内容。"""
+@ui.component
+def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
+    """侧栏菜单：复用 cs-ui 的 Menu，与 cstos 的二级功能选项同一套视觉语言。
+
+    选中是"12% 主色淡底 + 主色字"而非实底，悬停是一层薄底，图标比文字淡一档 ——
+    这些规则由 :class:`ui.Menu` 统一持有，本项目不再自己画一遍，主题切换也跟着
+    cs-ui 的语义角色自动生效。
+
+    菜单实例用 ``use_memo`` 钉住：页签切换、明暗切换、待提交数变化时才重建。
+    底部工具条不交给 ``Menu.footer`` —— Menu 自身不撑高，放进去就贴不到底；
+    留在外层 Column 里用 ``Container(expand=True)`` 顶到栏底，与旧布局一致。
+    """
+    menu = ui.use_memo(
+        lambda: Menu(
+            items=_menu_items(state),
+            selected_key=state.tab.value,
+            width=T.SIDEBAR_WIDTH,
+            size="default",
+            header=_brand(),
+            on_select=lambda item: vm.select_tab(Tab(item.key)),
+        ),
+        [state.tab, state.dirty_files, theme.is_dark],
+    )
     return Container(
         width=T.SIDEBAR_WIDTH,
         bgcolor=T.SHELL_COLOR,
@@ -125,25 +177,7 @@ def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> Container:
             expand=True,
             spacing=0,
             controls=[
-                _brand(),
-                Container(
-                    padding=Padding.symmetric(horizontal=SPACE["2"]),
-                    content=Column(
-                        spacing=SPACE["1"],
-                        tight=True,
-                        controls=[
-                            _nav_item(
-                                tab,
-                                icon,
-                                selected_icon,
-                                label,
-                                active=state.tab is tab,
-                                on_click=lambda _, target=tab: vm.select_tab(target),
-                            )
-                            for tab, icon, selected_icon, label in _NAV_ITEMS
-                        ],
-                    ),
-                ),
+                menu.ui(),
                 Container(expand=True),
                 _sidebar_footer(state=state, vm=vm, theme=theme),
             ],
@@ -182,66 +216,6 @@ def _brand() -> Container:
                         ),
                         widgets.muted(APP_TAGLINE, size=10, max_lines=1),
                     ],
-                ),
-            ],
-        ),
-    )
-
-
-@ui.component
-def _nav_item(
-    tab: Tab,
-    icon: str,
-    selected_icon: str,
-    label: str,
-    *,
-    active: bool,
-    on_click,
-) -> ui.Control:
-    """一个导航项：选中用主色浅底 + 主色文字，悬停时浮出一层薄底。
-
-    这里**不用** ``ui.Button``：Material 的按钮自带底色与投影，即使只给文字
-    也会渲染成一块浮起的灰砖，和"侧栏里的一行"完全不是一种东西。也别写
-    ``bgcolor=Colors.TRANSPARENT`` 想把它压平 —— 客户端解析不出这个色名时会退回
-    默认填充，四个导航项里三个变灰。所以悬停状态自己管（``use_state``），
-    底色只在"选中"和"悬停"两种情况下出现。
-    """
-    hovered, set_hovered = ui.use_state(False)
-    fg = Colors.ON_PRIMARY_CONTAINER if active else T.MUTED_TEXT
-    if active:
-        bg = Colors.PRIMARY_CONTAINER
-    elif hovered:
-        bg = ui.overlay(0.05)
-    else:
-        bg = None
-
-    def handle_hover(event) -> None:
-        hovering = bool(getattr(event, "data", False))
-        if hovering != hovered:
-            set_hovered(hovering)
-
-    return Container(
-        key=f"nav-{tab.value}",
-        height=40,
-        on_click=on_click,
-        on_hover=handle_hover,
-        border_radius=T.RADIUS_MD,
-        padding=Padding.symmetric(horizontal=SPACE["2"]),
-        bgcolor=bg,
-        ink=True,
-        ink_color=ui.overlay(0.06),
-        animate=T.animate(duration=T.DURATION_FAST),
-        content=Row(
-            spacing=SPACE["2"],
-            vertical_alignment=CrossAxisAlignment.CENTER,
-            controls=[
-                Icon(selected_icon if active else icon, size=T.ICON_MD, color=fg),
-                T.text(
-                    label,
-                    level=T.TextLevel.BODY,
-                    weight=FontWeight.W_600 if active else FontWeight.W_500,
-                    color=fg,
-                    expand=True,
                 ),
             ],
         ),
