@@ -127,6 +127,11 @@ def key_hint(keys: str) -> ui.Kbd:
 
 
 # --------------------------------------------------------------------------- 按钮
+def _button_style() -> ButtonStyle:
+    """按钮文字的族名与回退栈走 cs-ui 排印律，颜色仍由按钮状态色决定。"""
+    return ButtonStyle(text_style=T.button_text_style())
+
+
 def filled(
     text: str,
     *,
@@ -148,6 +153,7 @@ def filled(
         disabled=disabled,
         visible=visible,
         tooltip=tooltip,
+        style=_button_style(),
         style_type=StyleType.PRIMARY,
     )
 
@@ -169,6 +175,7 @@ def outlined(
         disabled=disabled,
         visible=visible,
         tooltip=tooltip,
+        style=_button_style(),
         style_type=StyleType.PRIMARY,
         plain=True,
     )
@@ -182,7 +189,13 @@ def text_btn(
     disabled: bool = False,
 ) -> Button:
     """文字按钮：最轻的一档，用于"取消"这类低优先级动作。"""
-    return Button(text, icon=icon, on_click=on_click, disabled=disabled)
+    return Button(
+        text,
+        icon=icon,
+        on_click=on_click,
+        disabled=disabled,
+        style=_button_style(),
+    )
 
 
 def danger(
@@ -198,6 +211,7 @@ def danger(
         icon=icon,
         on_click=on_click,
         disabled=disabled,
+        style=_button_style(),
         style_type=StyleType.ERROR,
     )
 

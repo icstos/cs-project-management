@@ -98,7 +98,7 @@ def ProjectsView(
 
     return widgets.page_shell(
         header=widgets.page_header(
-            "项目管理",
+            "项目一览",
             "维护本地 Git 仓库台账，自动探测远程配置、分支与变更状态",
             actions=[
                 widgets.outlined(
@@ -107,7 +107,9 @@ def ProjectsView(
                     disabled=state.busy,
                     on_click=lambda _: on_refresh(),
                 ),
-                widgets.filled("添加项目", icon=Icons.ADD, on_click=lambda _: vm.start_create()),
+                widgets.filled(
+                    "添加项目", icon=Icons.ADD, on_click=lambda _: vm.start_create()
+                ),
             ],
         ),
         body=Column(
@@ -153,7 +155,9 @@ def _toolbar(*, state, vm: ProjectsViewModel) -> ui.Control:
                             value=state.query,
                             dense=True,
                             expand=True,
-                            on_change=lambda e: vm.set_query(widgets.event_value(e) or ""),
+                            on_change=lambda e: vm.set_query(
+                                widgets.event_value(e) or ""
+                            ),
                         ),
                     ),
                     *(
@@ -180,7 +184,8 @@ def _toolbar(*, state, vm: ProjectsViewModel) -> ui.Control:
                         content=SelectBox(
                             value=state.sort_key.value,
                             options=[
-                                ui.SelectOption(key=item.value, text=item.label) for item in SortKey
+                                ui.SelectOption(key=item.value, text=item.label)
+                                for item in SortKey
                             ],
                             editable=False,
                             width=156,
@@ -215,14 +220,18 @@ def _body(*, page: ui.Page, vm: ProjectsViewModel, hovered, on_hover) -> ui.Cont
         return ResponsiveRow(
             spacing=T.GRID_GUTTER,
             run_spacing=T.GRID_GUTTER,
-            controls=[widgets.skeleton_card(col=CARD_COL) for _ in range(_SKELETON_CARDS)],
+            controls=[
+                widgets.skeleton_card(col=CARD_COL) for _ in range(_SKELETON_CARDS)
+            ],
         )
     if not state.projects:
         return widgets.empty_state(
             Icons.FOLDER_OFF,
             "还没有项目",
             "添加一个本地 Git 仓库，开始跟踪分支、变更与提交统计",
-            action=widgets.filled("添加项目", icon=Icons.ADD, on_click=lambda _: vm.start_create()),
+            action=widgets.filled(
+                "添加项目", icon=Icons.ADD, on_click=lambda _: vm.start_create()
+            ),
         )
     if not state.visible:
         return widgets.empty_state(
@@ -317,7 +326,9 @@ def _project_card(
                             if project.branch
                             else []
                         ),
-                        widgets.flag_pill("已配置远程", project.has_remote, bad_label="未配置远程"),
+                        widgets.flag_pill(
+                            "已配置远程", project.has_remote, bad_label="未配置远程"
+                        ),
                         # 工作区状态**只在这里说一次**，并且带上文件数 ——
                         # 页脚再说一遍"工作区干净"等于占了高度又没说新东西。
                         widgets.flag_pill(
@@ -326,7 +337,9 @@ def _project_card(
                             bad_label=f"{project.changed_files} 个文件待提交",
                         ),
                         widgets.flag_pill(
-                            "含 .gitignore", project.has_gitignore, bad_label="缺少 .gitignore"
+                            "含 .gitignore",
+                            project.has_gitignore,
+                            bad_label="缺少 .gitignore",
                         ),
                         *(
                             [
@@ -377,7 +390,9 @@ def _project_card(
                     alignment=MainAxisAlignment.SPACE_BETWEEN,
                     vertical_alignment=CrossAxisAlignment.CENTER,
                     controls=[
-                        widgets.muted(f"更新于 {format_relative(project.updated_at)}", size=11),
+                        widgets.muted(
+                            f"更新于 {format_relative(project.updated_at)}", size=11
+                        ),
                         Row(
                             spacing=0,
                             tight=True,
@@ -387,7 +402,9 @@ def _project_card(
                                 else widgets.icon_action(
                                     Icons.REFRESH,
                                     "刷新该仓库状态",
-                                    lambda _, p=project: page.run_task(vm.refresh_one, p),
+                                    lambda _, p=project: page.run_task(
+                                        vm.refresh_one, p
+                                    ),
                                 ),
                                 widgets.icon_action(
                                     Icons.EDIT_OUTLINED,
@@ -417,7 +434,9 @@ def _project_card(
                                         PopupMenuItem(
                                             content=Text("复制本地路径", size=13),
                                             icon=Icons.CONTENT_COPY,
-                                            on_click=lambda _, p=project: vm.request_copy_path(p),
+                                            on_click=lambda _, p=project: (
+                                                vm.request_copy_path(p)
+                                            ),
                                         ),
                                     ],
                                 ),

@@ -18,6 +18,8 @@
 1. **颜色只写角色名或语义函数**，不写死十六进制 —— 写死的那一刻，深色模式就瞎了。
 2. **传了 ``style`` 就必须显式给 ``color``**：Flutter 收到 ``TextStyle`` 是整体
    替换而不是合并，缺色会落到白色（浅色主题下等于隐形）。:func:`text` 已兜底。
+   唯一例外是 :func:`button_text_style`：按钮的前景由 ``ButtonStyle.color`` 按状态给，
+   样式里再写颜色反而会盖掉实心底上的反白字。
 3. **明暗不在这里判断**。cs-ui 的 ``semantic_text`` 会读当前主题模式，
    切换主题由外壳的 ``use_theme()`` 触发整棵树重渲染；本模块不维护任何全局状态。
 """
@@ -154,6 +156,19 @@ def text_style(
         color=color or Colors.ON_SURFACE,
         weight=weight,
         size=size,
+    )
+
+
+def button_text_style() -> TextStyle:
+    """按钮文字样式：带上 cs-ui 的字体族，**刻意不写颜色**。
+
+    Flet 把 ``TextStyle`` 下发给 Flutter 时是整体替换而非合并：自带的样式若不
+    写族名，按钮就静默退回系统字体，与页面其余文字不是同一套；若写了颜色，又
+    会盖掉 ``ButtonStyle.color`` 按状态给出的前景色（实心按钮的白字会变黑）。
+    所以这里只从 cs-ui 排印律取字号 / 行高 / 字距 / 字重 / 字体族，颜色留给按钮。
+    """
+    return tp.text_style(
+        _ROLE[TextLevel.BODY], weight=ui.FONT_WEIGHT["medium"], family="auto"
     )
 
 
