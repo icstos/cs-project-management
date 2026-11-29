@@ -69,8 +69,15 @@ GRID_GUTTER = SPACE["4"]
 INLINE_GAP = SPACE["2"]
 
 #: 侧栏宽度。图标 + 文字横排（而不是图标下挂小字）：桌面端的侧栏读的是"词"，
-#: 210 正好容得下"项目管理"四个字加内边距，又不至于吃掉内容区的宽度。
+#: 208 正好容得下"项目管理"四个字加内边距，又不至于吃掉内容区的宽度。
 SIDEBAR_WIDTH = 208
+#: 侧栏列表列的几何量，与 cstos 通讯录列 ``ListPanel`` / ``_list_row`` 同值，
+#: 保证两端并排时是同一套视觉语言：纯文字标题 + 淡底左竖条选中 + 单行内容。
+#: 四元组顺序统一为 (left, right, top, bottom)。
+SIDEBAR_TITLE_SIZE = ui.FONT_SIZE["headline"]  # 20，与 cstos FONT_HEADLINE 同档
+SIDEBAR_HEADER_PADDING = (16, 16, 14, 10)  # 与 cstos 列表列顶部标题一致
+SIDEBAR_ROW_PADDING = (10, 14, 10, 10)  # 与 cstos `_list_row` 一致
+SIDEBAR_SELECTED_BAR = 3  # 选中行左侧强调竖条宽度（px），与 cstos 一致
 #: 对话框内容区宽度
 DIALOG_WIDTH = 480
 #: 列表型容器的高度上限（左栏项目列表）

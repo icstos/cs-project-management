@@ -18,6 +18,9 @@ from dataclasses import dataclass, field
 APP_NAME = "CS 项目管理"
 APP_TAGLINE = "本地 Git 项目的台账、提交与统计"
 APP_VERSION = "1.0.0"
+#: 侧栏顶部的单行标识。独立于 APP_NAME / APP_TAGLINE：侧栏只放"项目管理"四个字，
+#: 与 cstos 通讯录列顶部的"通讯录"同一层级，不放 logo、不放副标题、不放搜索。
+SIDE_TITLE = "项目管理"
 
 # --------------------------------------------------------------------------- 窗口
 WINDOW_WIDTH = 1280
@@ -158,6 +161,7 @@ __all__ = [
     "CHANGE_PREVIEW_LIMIT",
     "HISTORY_DIR_NAME",
     "REPORT_ROW_LIMIT",
+    "SIDE_TITLE",
     "TREND_DAYS_DEFAULT",
     "TREND_DAYS_MAX",
     "WINDOW_HEIGHT",

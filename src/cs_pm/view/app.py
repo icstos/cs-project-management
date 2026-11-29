@@ -6,14 +6,20 @@
 
 三个刻意的选择
 --------------
-1. **侧栏是自绘的，不是 ``NavigationRail``。** Material 的 rail 把标签压在图标
-   下面，中文四个字在 96px 的宽度里会挤成两行；桌面端读的是"词"，所以这里是
-   "图标 + 文字横排"的一列 —— 顺带也不再需要那一串"必须在控件上重写主题"的补丁。
+1. **侧栏是"通讯录列"的一列，不是 ``NavigationRail``，也不是通用 ``Menu``。**
+   顶部只有一行"项目管理"标识（无 logo、无副标题、无搜索），每行一项单行文字，
+   选中是"淡主色底 + 左侧 3px 强调竖条" —— 与 cstos 的通讯录列表列同一套视觉
+   语言，两端并排时看不出是两个应用。几何量全部取自 :mod:`cs_pm.view.design`
+   里与 cstos 对齐的常量，不在视图里写魔法数字。
 2. **明暗由 cs-ui 的主题运行时管。** 外壳用 ``use_theme()`` 订阅主题，点击时调
    ``toggle_mode()`` —— 它永远切到与**当前可见**相反的那一档。整棵树重渲染，
    于是 :func:`cs_pm.view.design.card_color` 这类 Python 侧取色也跟着换。
 3. **状态栏用 ``ui.StatusBar``。** 它只有 30px 高、只在左侧放状态点，不与内容抢
    注意力；进度条单独挂在它上面 2px，加载结束就消失。
+
+每个菜单行是独立组件：悬停状态挂在行自己身上，划过一行只重绘那一行，不整列重建
+（与 cstos ``_list_row`` 同一策略）。菜单内容由纯函数 :func:`_menu_items` 生成，
+可脱离 Flet 会话直接断言。
 
 平台能力（剪贴板、文件选择器）是**页面级服务**，构造即注册到 page，重复构造会
 注册多份，所以在这里用 ``use_ref`` 各创建一次，交给 :class:`FletPlatform` 分派。
@@ -21,12 +27,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import ui
 from ui import (
     SPACE,
-    Alignment,
     Border,
     BorderSide,
+    Colors,
     Column,
     Container,
     CrossAxisAlignment,
@@ -34,8 +42,6 @@ from ui import (
     FontWeight,
     Icon,
     Icons,
-    Menu,
-    MenuItem,
     Padding,
     ProgressBar,
     Row,
@@ -44,7 +50,7 @@ from ui import (
 )
 
 from cs_pm.models.enums import Tone
-from cs_pm.models.settings import APP_NAME, APP_TAGLINE, APP_VERSION
+from cs_pm.models.settings import APP_VERSION, SIDE_TITLE
 from cs_pm.view import design as T
 from cs_pm.view import widgets
 from cs_pm.view.build import BuildView
@@ -69,16 +75,26 @@ _NAV_ITEMS: tuple[tuple[Tab, str, str, str], ...] = (
 _SHORTCUT_HINT = "Ctrl+1~5 切换 · Ctrl+N 新建 · F5 刷新"
 
 
-def _menu_items(state: AppState) -> list[MenuItem]:
-    """把页签定义翻译成 cs-ui 菜单树。
+@dataclass(frozen=True, slots=True)
+class _NavItem:
+    """侧栏一行的纯数据：键、文字、图标、可选徽标。脱离 Flet 会话可断言。"""
 
-    抽成纯函数有两个好处：视图只负责装配，菜单内容可脱离 Flet 会话直接测试；
+    key: str
+    text: str
+    icon: str
+    badge: str | None = None
+
+
+def _menu_items(state: AppState) -> list[_NavItem]:
+    """把页签定义翻译成侧栏行数据。
+
+    抽成纯函数有两个好处：视图只负责装配，侧栏内容可脱离 Flet 会话直接测试；
     选中图标与待提交数徽标都只在这里决定，"侧栏显示什么"有单一出处。
 
     徽标只给「提交」一项：它是唯一会随仓库状态增减的数字，其余页签给空徽标
     只会让侧栏看起来像仪表盘，反而淹没真正需要关注的那个数。
     """
-    items: list[MenuItem] = []
+    items: list[_NavItem] = []
     for tab, icon, selected_icon, label in _NAV_ITEMS:
         badge = (
             str(state.dirty_files)
@@ -86,7 +102,7 @@ def _menu_items(state: AppState) -> list[MenuItem]:
             else None
         )
         items.append(
-            MenuItem(
+            _NavItem(
                 key=tab.value,
                 text=label,
                 icon=selected_icon if state.tab is tab else icon,
@@ -147,28 +163,99 @@ def AppShell(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
 
 # --------------------------------------------------------------------------- 侧栏
 @ui.component
-def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
-    """侧栏菜单：复用 cs-ui 的 Menu，与 cstos 的二级功能选项同一套视觉语言。
+def _sidebar_row(
+    *,
+    item: _NavItem,
+    selected: bool,
+    on_select,
+) -> ui.Control:
+    """通讯录式菜单行：图标 + 单行文字 + 可选徽标，选中淡底 + 左侧强调竖条。
 
-    选中是"12% 主色淡底 + 主色字"而非实底，悬停是一层薄底，图标比文字淡一档 ——
-    这些规则由 :class:`ui.Menu` 统一持有，本项目不再自己画一遍，主题切换也跟着
-    cs-ui 的语义角色自动生效。
-
-    菜单实例用 ``use_memo`` 钉住：页签切换、明暗切换、待提交数变化时才重建。
-    底部工具条不交给 ``Menu.footer`` —— Menu 自身不撑高，放进去就贴不到底；
-    留在外层 Column 里用 ``Container(expand=True)`` 顶到栏底，与旧布局一致。
+    悬停状态挂在每行自己的组件里 —— 划过一行只重绘这一行，不重建整列
+    （与 cstos ``_list_row`` 同一策略）。竖条在未选中时留一条透明等宽边，
+    切换选中时文字不左右跳动。
     """
-    menu = ui.use_memo(
-        lambda: Menu(
-            items=_menu_items(state),
-            selected_key=state.tab.value,
-            width=T.SIDEBAR_WIDTH,
-            size="default",
-            header=_brand(),
-            on_select=lambda item: vm.select_tab(Tab(item.key)),
+    hovered, set_hovered = ui.use_state(False)
+
+    if selected:
+        bgcolor = T.tone_style(Tone.PRIMARY).container
+    elif hovered:
+        bgcolor = ui.overlay(0.05)
+    else:
+        bgcolor = None
+
+    bar_color = T.tone_style(Tone.PRIMARY).accent if selected else Colors.TRANSPARENT
+    label_color = Colors.PRIMARY if selected else T.MUTED_TEXT
+
+    content_row: list[ui.Control] = [
+        Icon(
+            item.icon,
+            size=T.ICON_MD,
+            color=T.tone_style(Tone.PRIMARY).accent if selected else T.MUTED_TEXT,
         ),
-        [state.tab, state.dirty_files, theme.is_dark],
+        T.text(
+            item.text,
+            level=T.TextLevel.BODY,
+            weight=FontWeight.W_600 if selected else FontWeight.W_500,
+            color=label_color,
+            max_lines=1,
+            overflow=TextOverflow.ELLIPSIS,
+            expand=True,
+        ),
+    ]
+    if item.badge is not None:
+        content_row.append(
+            Container(
+                padding=Padding.symmetric(horizontal=SPACE["1"] + 2, vertical=1),
+                border_radius=T.RADIUS_PILL,
+                bgcolor=ui.overlay(0.08),
+                content=T.text(
+                    item.badge,
+                    level=T.TextLevel.CAPTION,
+                    color=label_color,
+                    weight=FontWeight.W_600,
+                ),
+            )
+        )
+
+    left, right, top, bottom = T.SIDEBAR_ROW_PADDING
+    return Container(
+        bgcolor=bgcolor,
+        border=Border.only(left=BorderSide(T.SIDEBAR_SELECTED_BAR, bar_color)),
+        padding=Padding.only(
+            left=left - T.SIDEBAR_SELECTED_BAR, right=right, top=top, bottom=bottom
+        ),
+        animate=T.animate(duration=T.DURATION_FAST),
+        on_click=lambda _: on_select(),
+        on_hover=lambda e: set_hovered(str(e.data).lower() == "true"),
+        content=Row(
+            spacing=SPACE["2"],
+            vertical_alignment=CrossAxisAlignment.CENTER,
+            controls=content_row,
+        ),
     )
+
+
+@ui.component
+def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
+    """侧栏：与 cstos 通讯录列同构的单列导航。
+
+    顶部只有一行"项目管理"标识（纯文字，无 logo / 副标题 / 搜索），下方是
+    :func:`_sidebar_row` 组成的一行式列表，选中态为淡主色底 + 左侧强调竖条。
+    几何量全部取自 design 层与 cstos 对齐的常量。底部工具条用
+    ``Container(expand=True)`` 顶到栏底 —— 外层 Row 已设 STRETCH 保证全高。
+
+    明暗切换仍由 ``use_theme()`` 驱动：颜色全部走语义角色 / 函数，重渲染即生效。
+    """
+    left, right, top, bottom = T.SIDEBAR_HEADER_PADDING
+    rows = [
+        _sidebar_row(
+            item=item,
+            selected=item.key == state.tab.value,
+            on_select=lambda key=item.key: vm.select_tab(Tab(key)),
+        )
+        for item in _menu_items(state)
+    ]
     return Container(
         width=T.SIDEBAR_WIDTH,
         bgcolor=T.SHELL_COLOR,
@@ -177,46 +264,20 @@ def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
             expand=True,
             spacing=0,
             controls=[
-                menu.ui(),
+                Container(
+                    padding=Padding.only(left=left, right=right, top=top, bottom=bottom),
+                    content=T.text(
+                        SIDE_TITLE,
+                        level=T.TextLevel.BODY,
+                        size=T.SIDEBAR_TITLE_SIZE,
+                        weight=FontWeight.W_700,
+                        max_lines=1,
+                        overflow=TextOverflow.ELLIPSIS,
+                    ),
+                ),
+                *rows,
                 Container(expand=True),
                 _sidebar_footer(state=state, vm=vm, theme=theme),
-            ],
-        ),
-    )
-
-
-def _brand() -> Container:
-    """品牌区：微渐变圆角标 + 产品名 + 一句话定位。"""
-    return Container(
-        padding=Padding.only(top=SPACE["4"], bottom=SPACE["4"], left=SPACE["3"], right=SPACE["3"]),
-        content=Row(
-            spacing=SPACE["2"],
-            vertical_alignment=CrossAxisAlignment.CENTER,
-            controls=[
-                Container(
-                    width=32,
-                    height=32,
-                    border_radius=T.RADIUS_MD,
-                    gradient=T.brand_gradient(),
-                    alignment=Alignment.CENTER,
-                    content=Icon(Icons.TERMINAL, color="#FFFFFF", size=T.ICON_MD),
-                ),
-                Column(
-                    spacing=0,
-                    tight=True,
-                    expand=True,
-                    controls=[
-                        T.text(
-                            APP_NAME,
-                            level=T.TextLevel.TITLE,
-                            size=14,
-                            weight=FontWeight.W_600,
-                            max_lines=1,
-                            overflow=TextOverflow.ELLIPSIS,
-                        ),
-                        widgets.muted(APP_TAGLINE, size=10, max_lines=1),
-                    ],
-                ),
             ],
         ),
     )
