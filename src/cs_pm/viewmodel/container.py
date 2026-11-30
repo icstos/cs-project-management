@@ -75,12 +75,18 @@ class Application:
         self.log.setup()
         self.log.log_startup(flet=flet_version)
 
-    def prepare(self) -> None:
-        """会话起步：在事件循环内装异常钩子，建表并把保存的设置读进来。
+    def prepare(self, *, install_log_hooks: bool = True) -> None:
+        """会话起步：装异常钩子、建表并把保存的设置读进来。
 
         顺序不能反：设置存在数据库里，``initialize`` 之前读不到表。
+
+        Args:
+            install_log_hooks: 独立运行时保持 ``True``，接管主线程 / 线程 /
+                asyncio 的未捕获异常。嵌入宿主时传 ``False``：宿主已经配好自己的
+                日志与异常钩子，再装一遍会把它们顶掉；数据库与设置初始化仍照做。
         """
-        self.log.install_hooks()
+        if install_log_hooks:
+            self.log.install_hooks()
         self.database.initialize()
         self.services.settings.reload()
 

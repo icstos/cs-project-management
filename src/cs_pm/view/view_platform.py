@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 import ui
 from ui import Page
@@ -22,7 +23,36 @@ from cs_pm.viewmodel.base import PlatformAction, PlatformRequest, Shortcut, View
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["FletPlatform", "use_notices", "use_platform_requests", "use_shortcuts"]
+__all__ = [
+    "FletPlatform",
+    "chain_keyboard_handlers",
+    "use_notices",
+    "use_platform_requests",
+    "use_shortcuts",
+]
+
+
+def chain_keyboard_handlers(
+    previous: Callable[[ui.KeyboardEvent], None] | None,
+    handler: Callable[[ui.KeyboardEvent], None],
+) -> Callable[[ui.KeyboardEvent], None]:
+    """把新处理器接在旧处理器之前，返回组合后的单一回调。
+
+    嵌入宿主时 ``page.on_keyboard_event`` 已被外壳占用（全局搜索等）。直接覆盖
+    会让双方互相抢线；这里串成一条链，先给新处理器再给旧处理器，用 ``try/finally``
+    保证新处理器失败时旧处理器仍收到事件。``previous`` 为空时直接返回 ``handler``，
+    独立运行的行为不变。
+    """
+    if previous is None:
+        return handler
+
+    def chained(event: ui.KeyboardEvent) -> None:
+        try:
+            handler(event)
+        finally:
+            previous(event)
+
+    return chained
 
 
 class FletPlatform:
@@ -144,12 +174,28 @@ def use_notices(page: Page, vm: ViewModel) -> None:
 
 
 def use_shortcuts(page: Page, vm: AppViewModel) -> None:
-    """把键盘事件归一化后交给视图模型，卸载时解除绑定。"""
+    """把键盘事件归一化后交给视图模型，卸载时解除绑定。
+
+    页面若已有处理器（宿主外壳的全局搜索），会串成链而不是覆盖；带 Shift 的
+    组合留给宿主与系统，避免 Ctrl+Shift+F 同时打开全局搜索又切到项目页签。
+    """
 
     def setup():
-        page.on_keyboard_event = lambda event: vm.on_shortcut(
-            Shortcut(key=event.key, ctrl=bool(event.ctrl))
-        )
-        return lambda: setattr(page, "on_keyboard_event", None)
+        previous = getattr(page, "on_keyboard_event", None)
+
+        def handler(event: ui.KeyboardEvent) -> None:
+            if getattr(event, "shift", False):
+                return
+            vm.on_shortcut(Shortcut(key=event.key, ctrl=bool(event.ctrl)))
+
+        chained = chain_keyboard_handlers(previous, handler)
+        page.on_keyboard_event = chained
+
+        def cleanup() -> None:
+            # 只有仍由本钩子持有才恢复，后来者接管时不反向覆盖。
+            if getattr(page, "on_keyboard_event", None) is chained:
+                page.on_keyboard_event = previous
+
+        return cleanup
 
     ui.use_effect(setup, [])
