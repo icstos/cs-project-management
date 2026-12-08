@@ -127,21 +127,48 @@ class SqlProjectRepository:
         status: GitStatus,
         now: datetime,
     ) -> Project | None:
-        """把一次仓库探测结果落库。"""
+        """把一次仓库探测结果落库；状态没变就不推进 ``updated_at``。
+
+        启动与 F5 会把所有仓库都探测一遍。若每次探测都写 ``updated_at``，
+        全部项目的时间戳会被刷成同一刻，卡片上的"更新于"永远显示"刚刚"，
+        这个读数也就失去了意义。这里按**实际落库的状态字段**比较，只有真正
+        有变化才算一次更新。
+        """
         entity = session.get(ProjectEntity, project_id)
         if entity is None:
             return None
-        entity.has_remote = status.has_remote
-        entity.has_local_changes = status.has_local_changes
-        entity.has_gitignore = status.has_gitignore
-        entity.branch = status.branch
-        entity.changed_files = status.change_count
-        entity.ahead = status.ahead
-        entity.behind = status.behind
-        entity.last_error = status.error
-        entity.updated_at = now
-        session.add(entity)
-        session.flush()
+        incoming = (
+            status.has_remote,
+            status.has_local_changes,
+            status.has_gitignore,
+            status.branch,
+            status.change_count,
+            status.ahead,
+            status.behind,
+            status.error,
+        )
+        current = (
+            entity.has_remote,
+            entity.has_local_changes,
+            entity.has_gitignore,
+            entity.branch,
+            entity.changed_files,
+            entity.ahead,
+            entity.behind,
+            entity.last_error,
+        )
+        if incoming != current:
+            entity.has_remote = status.has_remote
+            entity.has_local_changes = status.has_local_changes
+            entity.has_gitignore = status.has_gitignore
+            entity.branch = status.branch
+            entity.changed_files = status.change_count
+            entity.ahead = status.ahead
+            entity.behind = status.behind
+            entity.last_error = status.error
+            entity.updated_at = now
+            session.add(entity)
+            session.flush()
         return _to_dto(entity)
 
 

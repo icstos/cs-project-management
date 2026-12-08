@@ -1,17 +1,7 @@
-"""统一日志：把命令运行、操作轨迹与异常落到文件，便于追溯与定位报错。
+"""统一日志：文件收 DEBUG（滚动保留），控制台收 INFO，格式固定便于 grep 与回放。
 
-装配一次之后，全应用（含 flet 框架自身）的日志都汇到同一组 handler：
-
-* **文件**（``data/logs/app.log``）收 DEBUG 及以上，按 2MB 滚动保留 5 份 ——
-  出问题时能回放现场，包括每条外部命令的完整输出；
-* **控制台**收 INFO 及以上，开发时直接看得见（打包成窗口应用后 stderr 为空，
-  自动跳过）。
-
-行格式固定为 ``时间 | 级别 | 模块:行号 | 内容``，多行内容统一缩进续行，
-既能 grep 也能肉眼扫读；:func:`block` 负责把外部命令输出整理成这种块。
-
-时机很重要：``ft.run`` 只在根 logger **尚无** handler 时才 ``basicConfig``。
-所以在 ``ft.run`` 之前装配，装配完成后 flet 自己的日志也会一并进文件。
+必须在 ``ui.run`` 之前装配 —— 框架只在根 logger 尚无 handler 时才 ``basicConfig``，
+先装好才能把框架自身日志一并收进文件。
 """
 
 from __future__ import annotations
@@ -68,7 +58,7 @@ class NoiseFilter(logging.Filter):
 
 
 class LogSetup:
-    """一次性的日志装配。由组合根在 ``ft.run`` 之前构造并调用 :meth:`setup`。"""
+    """一次性的日志装配。由组合根在 ``ui.run`` 之前构造并调用 :meth:`setup`。"""
 
     def __init__(self, settings: LogSettings, log_file: Path | None = None) -> None:
         self._settings = settings

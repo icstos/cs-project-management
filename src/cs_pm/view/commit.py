@@ -1,11 +1,6 @@
-"""提交页：选择项目、查看实时变更、提交并（可选）推送。
+"""提交页：两栏工作台，左栏选项目，右栏依次是仓库状态、结果、待提交清单与提交区。
 
-每次切换项目都会让视图模型重新探测一次工作区，因此在按下提交之前，
-界面上显示的待提交清单就是**即将提交**的内容。
-
-视觉上是"两栏工作台"：左侧是窄的选择栏（只用一层卡片包住，降低噪音），
-右侧从上到下依次是仓库状态、上一次结果、待提交清单与提交区，视线自上而下
-正好对应真实的操作顺序。
+切换项目会重新探测工作区，因此清单就是按下提交时真正会提交的内容。
 """
 
 from __future__ import annotations
@@ -414,18 +409,6 @@ def _composer(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Cont
                                     on_toggle=vm.toggle_push,
                                     disabled=state.committing or not state.has_remote,
                                 ).ui(),
-                                *(
-                                    [
-                                        widgets.pill(
-                                            "该仓库未配置远程",
-                                            tone=Tone.WARNING,
-                                            icon=Icons.CLOUD_OFF,
-                                            dense=True,
-                                        )
-                                    ]
-                                    if not state.has_remote
-                                    else []
-                                ),
                             ],
                         ),
                         Row(

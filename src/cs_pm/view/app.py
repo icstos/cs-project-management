@@ -1,28 +1,9 @@
-"""应用外壳：侧边导航、全局状态栏与快捷键。
+"""应用外壳：把 :class:`~cs_pm.viewmodel.app_vm.AppState` 翻译成侧栏、状态栏与快捷键。
 
-外壳只做一件事：**把状态翻译成布局**。当前页签、全局进度、状态栏统计全部来自
-:class:`~cs_pm.viewmodel.app_vm.AppState`；任何点击都只调用视图模型的方法，视图本身
-不保存业务数据，也不判断业务规则。
-
-三个刻意的选择
---------------
-1. **侧栏是"通讯录列"的一列，不是 ``NavigationRail``，也不是通用 ``Menu``。**
-   顶部只有一行"项目管理"标识（无 logo、无副标题、无搜索），每行一项单行文字，
-   选中是"淡主色底 + 左侧 3px 强调竖条" —— 与 cstos 的通讯录列表列同一套视觉
-   语言，两端并排时看不出是两个应用。几何量全部取自 :mod:`cs_pm.view.design`
-   里与 cstos 对齐的常量，不在视图里写魔法数字。
-2. **明暗由 cs-ui 的主题运行时管。** 外壳用 ``use_theme()`` 订阅主题，点击时调
-   ``toggle_mode()`` —— 它永远切到与**当前可见**相反的那一档。整棵树重渲染，
-   于是 :func:`cs_pm.view.design.card_color` 这类 Python 侧取色也跟着换。
-3. **状态栏用 ``ui.StatusBar``。** 它只有 30px 高、只在左侧放状态点，不与内容抢
-   注意力；进度条单独挂在它上面 2px，加载结束就消失。
-
-每个菜单行是独立组件：悬停状态挂在行自己身上，划过一行只重绘那一行，不整列重建
-（与 cstos ``_list_row`` 同一策略）。菜单内容由纯函数 :func:`_menu_items` 生成，
-可脱离 Flet 会话直接断言。
-
-平台能力（剪贴板、文件选择器）是**页面级服务**，构造即注册到 page，重复构造会
-注册多份，所以在这里用 ``use_ref`` 各创建一次，交给 :class:`FletPlatform` 分派。
+侧栏是与 cstos 通讯录列同构的单列导航（顶部仅一行标识，无 logo / 副标题 / 搜索）；
+每行是独立组件，悬停只重绘该行，内容由纯函数 :func:`_menu_items` 生成，可脱离 Flet
+会话断言。明暗由 ``use_theme()`` 订阅、整棵树重渲染。剪贴板和对话框是页面级服务，
+用 ``use_ref`` 各建一份后交给 :class:`FletPlatform` 分派。
 """
 
 from __future__ import annotations
@@ -238,14 +219,10 @@ def _sidebar_row(
 
 @ui.component
 def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
-    """侧栏：与 cstos 通讯录列同构的单列导航。
+    """侧栏：单行标识 + 一行式菜单 + 底部工具条。
 
-    顶部只有一行"项目管理"标识（纯文字，无 logo / 副标题 / 搜索），下方是
-    :func:`_sidebar_row` 组成的一行式列表，选中态为淡主色底 + 左侧强调竖条。
-    几何量全部取自 design 层与 cstos 对齐的常量。底部工具条用
-    ``Container(expand=True)`` 顶到栏底 —— 外层 Row 已设 STRETCH 保证全高。
-
-    明暗切换仍由 ``use_theme()`` 驱动：颜色全部走语义角色 / 函数，重渲染即生效。
+    ``Container(expand=True)`` 把工具条顶到栏底，依赖外层 Row 的 STRETCH 全高。
+    颜色全部走语义角色，主题重渲染即生效。
     """
     left, right, top, bottom = T.SIDEBAR_HEADER_PADDING
     rows = [
@@ -277,24 +254,19 @@ def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
                 ),
                 *rows,
                 Container(expand=True),
-                _sidebar_footer(state=state, vm=vm, theme=theme),
+                _sidebar_footer(theme=theme),
             ],
         ),
     )
 
 
 def _toggle_theme(theme) -> None:
-    """明暗互切：先改主题状态，再把新的一档下发到页面。
-
-    两步都要做 —— ``toggle_mode()`` 只改状态并通知订阅者（组件会重渲染），
-    但 ``page.theme_mode`` 得靠 ``apply_theme`` 才落到 Flutter 侧；少了后者，
-    Python 侧已经按深色取色、画面却还停在浅色，是最难查的一种"半生效"。
-    """
+    """改主题状态后必须再 ``apply_theme`` 下发；少一步会出现 Python 侧已变、画面没变的半生效。"""
     theme.toggle_mode()
     ui.apply_theme(ui.context.page, theme)
 
 
-def _sidebar_footer(*, state: AppState, vm: AppViewModel, theme) -> Container:
+def _sidebar_footer(*, theme) -> Container:
     return Container(
         padding=Padding.only(bottom=SPACE["3"], top=SPACE["2"], left=SPACE["2"], right=SPACE["2"]),
         content=Column(
@@ -305,12 +277,6 @@ def _sidebar_footer(*, state: AppState, vm: AppViewModel, theme) -> Container:
                     spacing=0,
                     tight=True,
                     controls=[
-                        widgets.icon_action(
-                            Icons.SYNC,
-                            "刷新全部仓库状态（F5）",
-                            lambda _: vm.request_refresh(),
-                            disabled=state.loading,
-                        ),
                         widgets.icon_action(
                             Icons.LIGHT_MODE_OUTLINED
                             if theme.is_dark

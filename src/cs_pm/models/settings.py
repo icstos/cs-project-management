@@ -1,12 +1,7 @@
-"""应用级常量与可注入的配置对象。
+"""应用级常量与冻结配置对象。
 
-这里只有"值"没有"行为"：默认参数、尺寸、阈值、外部工具约定。
-凡是需要探测运行环境（冻结判定、盘符、平台分支）才能得出的路径，
-一律放在 ``cs_pm.infra.locations`` —— 那属于基础设施，不属于模型。
-
-配置对象（``GitSettings`` / ``BuildSettings`` / ``ReportSettings``）是冻结
-数据类，由组合根在启动时用 ``cs_pm.infra.locations`` 与环境变量装好，再注入服务层。
-服务层因此只认识这些"参数包"，不感知它们从哪来。
+这里只有值没有行为；需要探测运行环境才能得出的路径放在 ``cs_pm.infra.locations``，
+由组合根装好参数包后注入服务层。
 """
 
 from __future__ import annotations
@@ -40,7 +35,6 @@ ARCHIVE_STAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 TREND_DAYS_DEFAULT = 30
 TREND_DAYS_MAX = 30
 REPORT_ROW_LIMIT = 400
-CHANGE_PREVIEW_LIMIT = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,15 +64,10 @@ BUILD_TARGETS: tuple[tuple[str, str], ...] = (
 
 @dataclass(frozen=True, slots=True)
 class BuildSettings:
-    """``flet build`` 的全部参数。界面预览与实际执行同源，看到的必然是真跑的。
+    """``flet build`` 的全部参数，界面预览与实际执行同源。
 
-    字段分成三组：
-
-    * **可在「设置」页修改**（每一项都在 :mod:`cs_pm.models.build_options` 里有登记，
-      保存后落库）：发布位置、应用元信息、构建行为；
-    * **由运行环境推导**（``output_root`` / ``template_dir`` 的默认值、
-      ``executable``）：只在没有保存值时生效，见 ``cs_pm.infra.locations``；
-    * **纯运行期**（三个超时）：不进界面、也不落库。
+    字段三组：设置页可改并落库的（见 :mod:`cs_pm.models.build_options`）、由运行环境
+    推导默认值的、纯运行期不落库的超时。
     """
 
     output_root: str = r"D:\Softwares"
@@ -116,7 +105,6 @@ class BuildSettings:
     executable_env: str = "CSPM_FLET_EXECUTABLE"
     #: 打包很慢（首次构建要下载 Flutter 依赖），超时给足余量
     build_timeout: float = 3600.0
-    clean_timeout: float = 300.0
     probe_timeout: float = 60.0
 
 
@@ -158,7 +146,6 @@ __all__ = [
     "ARCHIVE_STAMP_FORMAT",
     "ARCHIVE_SUFFIX_PREFIX",
     "BUILD_TARGETS",
-    "CHANGE_PREVIEW_LIMIT",
     "HISTORY_DIR_NAME",
     "REPORT_ROW_LIMIT",
     "SIDE_TITLE",

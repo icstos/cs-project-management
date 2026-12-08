@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
 from datetime import datetime
 
@@ -14,8 +13,6 @@ from sqlmodel import select
 
 from cs_pm.infra.persistence.database import Database
 from cs_pm.infra.persistence.entities import SettingEntity
-
-logger = logging.getLogger(__name__)
 
 __all__ = ["SqlSettingsRepository"]
 
@@ -45,10 +42,3 @@ class SqlSettingsRepository:
                     entity.value = value
                     entity.updated_at = now
                 session.add(entity)
-
-    def clear(self) -> None:
-        """清空全部设置（「恢复默认」用）：删掉记录，读回时自然落到默认值。"""
-        with self._db.session() as session:
-            for row in session.exec(select(SettingEntity)).all():
-                session.delete(row)
-        logger.info("已清空保存的设置")

@@ -1,15 +1,7 @@
-"""设置页视图模型：打包参数的草稿、校验、预览与保存。
+"""设置页视图模型：草稿、校验、命令预览与保存。
 
-一次改动的完整链路
-------------------
-1. 用户在某个字段里敲字 → :meth:`SettingsViewModel.change` 只更新草稿文本；
-2. 同一帧里重算两件**纯计算**的事：能不能保存（校验）与生效后的命令行
-   （交给 :class:`~cs_pm.service.build_service.BuildService.plan_with` 推导）——
-   于是"改一项参数、下面的命令跟着变"不需要用户先保存再看；
-3. 点保存 → 深校验（这一次会去磁盘看模板目录是否存在）→ 落库 → 打包页重取参数。
-
-草稿与"已保存值"分开存（``values`` / ``baseline``），所以界面能如实显示"未保存"，
-也能算出"恢复默认"到底是回默认还是回上一次保存的版本。
+敲字只改草稿，同一帧内重算校验与命令预览（纯计算）；保存时做磁盘深校验再落库，
+并通知打包页重取参数。``values`` / ``baseline`` 分离用于表示"未保存"。
 """
 
 from __future__ import annotations
@@ -80,7 +72,7 @@ class SettingsViewModel(ViewModel[SettingsState]):
         service: SettingsService,
         build: BuildService,
         *,
-        on_saved: Callable[[], None] | None = None,
+        on_saved: Callable[[], None],
     ) -> None:
         super().__init__(SettingsState())
         self._service = service
@@ -176,8 +168,7 @@ class SettingsViewModel(ViewModel[SettingsState]):
             **self._preview(values),
         )
         self.notify("设置已保存，下次打包生效")
-        if self._on_saved is not None:
-            self._on_saved()
+        self._on_saved()
 
     # ------------------------------------------------------------------ 工具
     async def probe_tool(self) -> None:

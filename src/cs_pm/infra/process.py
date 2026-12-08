@@ -1,15 +1,7 @@
-"""外部命令执行 + 日志记录。
+"""外部命令执行 + 日志：命令、退出码与完整输出可回放，输出按行实时回流。
 
-git、flet build 这类外部命令统一从这里走，一处解决三件事：
-
-* **可回放**：命令、工作目录、退出码、耗时与完整输出都进日志（输出走 DEBUG，
-  失败走 WARNING），出问题照着日志重敲一遍就能复现；
-* **实时**：输出按行回流给 ``on_line`` 回调，打包这类几分钟的命令能把进度透出去；
-* **有语义**：找不到可执行文件、超时这类"根本没有退出码"的失败转成专门的异常，
-  上层不必去翻 ``OSError`` 猜原因。
-
-注意退出码非零**不算异常** —— 命令跑完了，是否当作失败由调用方判断；
-只有"没跑起来"才抛 :class:`CommandError`。
+找不到可执行文件、超时等"没跑起来"的情况转成专门异常；退出码非零不算异常，
+是否失败由调用方判断。
 """
 
 from __future__ import annotations
@@ -56,18 +48,11 @@ class CommandTimeout(CommandError):
 
 
 def utf8_env() -> dict[str, str]:
-    """在继承环境的基础上强制子进程用 UTF-8 写输出。
+    """强制子进程用 UTF-8 输出。
 
-    Python 子进程（flet CLI 就是）默认按系统 ANSI 代码页写 stdout / stderr。
-    rich 在 Windows 上会退到 ``legacy_windows_render``，用同样的代码页编码自己的
-    状态图标 —— ``✅``（U+2705）在 GBK 里没有对应字节，于是整个构建以
-    ``UnicodeEncodeError`` 崩掉，看起来像是"打包莫名其妙失败"：
-
-        UnicodeEncodeError: 'gbk' codec can't encode character '\\u2705'
-
-    ``PYTHONUTF8=1`` 让解释器直接进 UTF-8 模式（连 ``open()`` 的默认编码一起改），
-    ``PYTHONIOENCODING`` 用来兜住"已被别处显式指定编码"的情况 —— 两者都设上才稳。
-    对非 Python 程序（git 等）没有副作用，它们只是多看到两个不认识的环境变量。
+    Windows 上 flet CLI 的 rich 图标 ``✅`` 在 GBK 中没有对应字节，构建会以
+    ``UnicodeEncodeError`` 崩掉。``PYTHONUTF8=1`` 与 ``PYTHONIOENCODING`` 两者都设
+    才稳；对 git 等非 Python 程序无副作用。
     """
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"

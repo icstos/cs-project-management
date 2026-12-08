@@ -1,15 +1,8 @@
-"""Git 命令行封装（:class:`~cs_pm.infra.ports.GitPort` 的实现）。
+"""Git 命令行封装：只调用 git 并把输出解析成 DTO，不碰数据库与界面。
 
-职责边界：只负责"调用 git 并把输出解析成 DTO"，不碰数据库、不碰界面。
-所有方法都是异步的，子进程并行执行不会阻塞 Flet 事件循环。
-
-命令执行统一走注入进来的 ``CommandRunner``（命令、退出码、耗时与输出都进日志）；
-这里只在"一次业务动作"的边界上补一条人话日志，日志读起来就是操作流水。
-
-解析要点：
-
-* ``git status --porcelain -b`` 一条命令同时拿到分支、上游、领先/落后与变更文件；
-* ``git log`` 使用 ``%x1e`` / ``%x1f`` 作为分隔符，提交说明里出现 ``|`` 也不会解析错乱。
+命令细节由注入的 ``CommandRunner`` 记录；这里在业务动作边界补一条人话日志。
+``status --porcelain -b`` 一条命令拿全分支/上游/领先落后/变更；``git log`` 用
+``%x1e`` / ``%x1f`` 分隔，提交说明含 ``|`` 也不会错乱。
 """
 
 from __future__ import annotations
@@ -113,11 +106,7 @@ class GitCli:
         )
         if not status_result.ok:
             logger.warning("探测 %s 失败：%s", repo_path, status_result.message)
-            return GitStatus(
-                is_repo=True,
-                has_gitignore=has_gitignore,
-                error=status_result.message,
-            )
+            return GitStatus(has_gitignore=has_gitignore, error=status_result.message)
 
         branch, upstream, ahead, behind, changes = _parse_status(status_result.stdout)
         logger.debug(
@@ -130,7 +119,6 @@ class GitCli:
             len(changes),
         )
         return GitStatus(
-            is_repo=True,
             has_remote=bool(remote_result.stdout.strip()),
             has_local_changes=bool(changes),
             has_gitignore=has_gitignore,
@@ -148,7 +136,6 @@ class GitCli:
         except GitError as exc:
             logger.warning("探测 %s 异常：%s", repo_path, exc)
             return GitStatus(
-                is_repo=self.is_repo(repo_path),
                 has_gitignore=(Path(repo_path) / ".gitignore").is_file(),
                 error=str(exc),
             )
@@ -222,13 +209,10 @@ class GitCli:
         )
 
     async def _push(self, repo_path: str, status: GitStatus) -> tuple[bool, str]:
-        """把当前分支推送到**所有**已配置的远程。
+        """逐个远程显式推送，``git push`` 只认一个上游，裸推会漏掉其余远程。
 
-        ``git push`` 只认一个上游，多远程仓库必然漏推；因此这里逐个远程显式推送，
-        并显式给出 ``<远程> <本地分支>:<目标分支>`` 引用，绕开 ``push.default``
-        对上游名的挑剔（本地分支名与上游分支名不一致时裸 ``git push`` 会直接报错）。
-
-        单个远程失败不影响其余远程：失败原因被压成一句人话后参与汇总。
+        用 ``<远程> <本地分支>:<目标分支>`` 绕开 ``push.default`` 对上游名的挑剔；
+        单个远程失败不影响其余远程。
         """
         remotes = await self.remotes(repo_path)
         if not remotes:

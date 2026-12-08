@@ -1,9 +1,6 @@
-"""领域枚举：项目可见性、工作区变更类型、语义色调。
+"""领域枚举与固定中文表述。
 
-本模块只承载"领域词汇"及其固定的中文表述，不含任何流程逻辑，因此
-所有层都可以放心引用；``Tone`` 描述的是**表达意图**（成功 / 警告 / 危险…）
-而不是具体颜色，色值由视图层的设计令牌负责翻译，视图模型因此可以把
-``Tone`` 放进状态而不必接触 flet 的颜色常量。
+``Tone`` 只描述表达意图，色值由视图层令牌翻译，因此视图模型可持有它而不碰颜色常量。
 """
 
 from __future__ import annotations
@@ -26,14 +23,6 @@ class Permission(StrEnum):
                 return "公开"
             case _:
                 return "私有"
-
-    @property
-    def icon(self) -> str:
-        match self:
-            case Permission.PUBLIC:
-                return "public"
-            case _:
-                return "lock"
 
     @classmethod
     def parse(cls, value: str | None) -> Permission:

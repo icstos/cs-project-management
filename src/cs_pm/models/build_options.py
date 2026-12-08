@@ -1,20 +1,8 @@
-"""可配置的打包参数清单 —— 「设置」页与持久化共用的唯一事实源。
+"""可配置参数清单：设置页、持久化与命令预览共用的唯一事实源。
 
-为什么单列一份清单
-------------------
-``flet build`` 有几十个参数，界面上一行一个字段、库里一个键、命令行一个开关，
-三处各写一遍必然很快对不上（改个标签忘改键、加个参数忘加持久化）。这里用一张
-表描述"哪些参数可以改、叫什么、怎么编辑、存成什么"，其余地方一律照表办事：
-
-* :mod:`cs_pm.view.settings` 按 ``kind`` 选控件、按 ``group`` 分组渲染，不认识具体字段；
-* :mod:`cs_pm.service.settings_service` 按这张表把数据库里的文本还原成
-  :class:`~cs_pm.models.settings.BuildSettings`；
-* :mod:`cs_pm.infra.flet_cli` 只认参数包，不认这张表（命令行的拼装留在那一层）。
-
-值的形态只有一种：**文本**。布尔存 ``"1"/"0"``，多行列表按行拆，平台这类
-枚举存命令行里的原值。这样界面草稿、数据库、表单校验都不必各自处理类型。
-
-本模块是纯计算：不读写文件、不访问数据库、不依赖界面。
+界面按 ``kind`` / ``group`` 渲染，服务按表还原 :class:`~cs_pm.models.settings.BuildSettings`，
+flet CLI 只认参数包。值统一是文本（布尔 ``"1"/"0"``，多行列表按行拆），因此草稿、
+数据库与校验不必各自处理类型。本模块纯计算。
 """
 
 from __future__ import annotations
@@ -29,7 +17,6 @@ from cs_pm.models.settings import BUILD_TARGETS, BuildSettings
 
 __all__ = [
     "BUILD_OPTIONS",
-    "TRUE_TEXTS",
     "BuildOption",
     "OptionKind",
     "apply_values",
@@ -37,10 +24,6 @@ __all__ = [
     "groups_of",
     "values_of",
 ]
-
-#: 视为"开"的文本。库里存的是 ``"1"/"0"``，但要能容忍手改过的库与历史值。
-TRUE_TEXTS = frozenset({"1", "true", "yes", "on", "是", "开"})
-
 
 class OptionKind(StrEnum):
     """一个字段怎么编辑、怎么存。"""
@@ -300,12 +283,7 @@ def clean_values(base: BuildSettings, values: Mapping[str, str]) -> dict[str, st
 
 
 def apply_values(base: BuildSettings, values: Mapping[str, str]) -> BuildSettings:
-    """以 ``base`` 为底，套用文本值表。
-
-    缺失的键保持 ``base`` 里的值（老版本存下的库不会有新增字段）；解析失败
-    的也回退到 ``base`` —— 校验由 :mod:`cs_pm.service.settings_service` 负责，
-    这里只保证"怎么都得到一份能跑的参数"。
-    """
+    """以 ``base`` 为底套用文本值表：缺失键与非法值回退 ``base``，校验交给 service。"""
     changes: dict[str, object] = {}
     for option in BUILD_OPTIONS:
         if option.key not in values:
@@ -330,8 +308,8 @@ def _parse(option: BuildOption, raw: str, fallback: object) -> object:
     text = (raw or "").strip()
     match option.kind:
         case OptionKind.BOOL:
-            # 空串不是"关"：老库/手改的库缺这一格时保持默认，而不是静默关掉功能
-            return (text.lower() in TRUE_TEXTS) if text else bool(fallback)
+            # 空串保持默认，不静默当成"关"
+            return (text == "1") if text else bool(fallback)
         case OptionKind.MULTILINE:
             return _lines(text)
         case OptionKind.CHOICE:
@@ -341,7 +319,7 @@ def _parse(option: BuildOption, raw: str, fallback: object) -> object:
             # 枚举的"值"可能是数字（verbose），按默认值的类型还原
             return int(text) if isinstance(fallback, int) else text
         case OptionKind.PATH:
-            return _path(text, fallback)
+            return _path(text)
         case _:
             return text
 
@@ -356,7 +334,7 @@ def _lines(text: str) -> tuple[str, ...]:
     return tuple(items)
 
 
-def _path(text: str, fallback: object) -> str:
+def _path(text: str) -> str:
     """路径类字段：去尾部斜杠、把 ``/`` 归一成 ``\\``，但不检查是否存在。
 
     归一化只在"看起来像本机路径"时做；``https://…`` 这种模板地址原样保留，

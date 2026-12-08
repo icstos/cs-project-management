@@ -1,11 +1,7 @@
-"""对话框构件。
+"""对话框构件：接收状态、返回 ``ui.AlertDialog``，由视图通过 ``use_dialog`` 渲染。
 
-都是纯函数：接收当前状态、返回一个 ``ui.AlertDialog``；由持有状态的视图通过
-``use_dialog`` 渲染，因此对话框内容随状态实时刷新。所有回调都把意图报给视图模型，
-这里不做任何判断。
-
-对话框统一走 :func:`cs_pm.view.widgets.confirm_dialog` 或同一套头部结构（语义色图标块 +
-标题 + 副标题），保证"弹出来的东西"看起来是同一个系统里的。
+回调只把意图报给视图模型；外观统一走 :func:`cs_pm.view.widgets.confirm_dialog`
+或同一套头部结构。
 """
 
 from __future__ import annotations

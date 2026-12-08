@@ -1,15 +1,7 @@
-"""打包页：把项目文件夹里的 Flet 程序构建成 Windows 程序。
+"""打包页：展示体检结果、将要执行的命令与实时输出。
 
-执行顺序刻意做成"先体检、再腾位置、后施工"（细节在视图模型里），界面负责把
-当前阶段、将要执行的命令和实时输出如实呈现出来：
-
-* 「将要执行的步骤」与真正跑的命令同源，看到的必然是真跑的；
-* 控制台按固定间隔合并刷新，被截掉的部分在日志文件里有完整记录；
-* 产物目录非空时旧版本会自动移入同级的「历史版本」文件夹（不删除），搬不动
-  才弹框让用户决定。
-
-控制台是这一页的视觉重心：它固定用深色底 + 等宽字体，和周围的浅卡片刻意拉开，
-让人一眼分清"界面"与"机器输出"。
+步骤与真正执行的命令同源；控制台按固定间隔合并刷新，完整输出在日志文件里。
+产物非空时旧版本先移入同级「历史版本」，搬不动才弹框。
 """
 
 from __future__ import annotations
@@ -83,14 +75,8 @@ def BuildView(*, vm: BuildViewModel, platform: FletPlatform) -> ui.Control:
     return widgets.page_shell(
         header=widgets.page_header(
             "打包发布",
-            "先清理 build 目录再构建到发布目录；旧版本自动存入「历史版本」，命令与输出全程记录"
-            if state.clean_build
-            else "跳过清理，直接基于上一次的 build 目录增量构建；旧版本自动存入"
-            "「历史版本」，命令与输出全程记录",
-            # 两个互斥按钮**常驻**、只切 visible：打包结束那一刻如果在 actions
-            # 列表里把「终止」整项换成「开始打包」，flet 的组件重渲染会按位置
-            # 配对新旧控件，把 Expanded 父数据错配到别的控件上 —— Flutter 端
-            # 只画出一个灰块（release 客户端不报错），整页被盖住。
+            "把 Flet 项目构建成 Windows 程序；命令与输出全程记录，旧版本先存档不删除",
+            # 互斥按钮常驻、只切 visible：换掉整项会触发 flet 位置配对错配，release 端只画灰块
             actions=[
                 widgets.outlined(
                     "终止",
@@ -248,22 +234,19 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
         )
     if occupied:
         # 说清"会先搬走、不会删"，并把存档目录直接摆出来，用户不必猜去了哪
-        stats = state.output_state
-        size = f"{stats.files} 个文件（{human_bytes(stats.bytes)}）" if stats else "文件"
         notes.append(
             widgets.hint_row(
                 Icons.INFO_OUTLINE,
-                f"产物目录里已有 {size}：开始打包时会先整体移入历史版本（不删除，"
-                "目录名追加 -before-时间）",
+                "开始打包时会把整个目录移入历史版本（不删除，目录名追加 -before-时间）",
                 tone=Tone.WARNING,
             )
         )
-        notes.append(_path_row(Icons.HISTORY, "历史版本", str(plan.history_dir)))
+        notes.append(widgets.path_row(Icons.HISTORY, "历史版本", str(plan.history_dir)))
     if state.archived:
         notes.append(
             widgets.hint_row(Icons.CHECK_CIRCLE_OUTLINE, "上一次的产物已存档", tone=Tone.SUCCESS)
         )
-        notes.append(_path_row(Icons.INVENTORY_2_OUTLINED, "已移入", state.archived))
+        notes.append(widgets.path_row(Icons.INVENTORY_2_OUTLINED, "已移入", state.archived))
 
     return widgets.surface(
         content=Column(
@@ -299,8 +282,8 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
                     spacing=SPACE["1"],
                     tight=True,
                     controls=[
-                        _path_row(Icons.DESCRIPTION_OUTLINED, "源目录", plan.source),
-                        _path_row(
+                        widgets.path_row(Icons.DESCRIPTION_OUTLINED, "源目录", plan.source),
+                        widgets.path_row(
                             Icons.INVENTORY_2_OUTLINED,
                             "产物目录",
                             plan.output,
@@ -353,36 +336,10 @@ def _output_pill(stats: TreeStats | None, occupied: bool) -> ui.Control:
     )
 
 
-def _path_row(icon: str, label: str, value: str, *, tone: Tone = Tone.NEUTRAL) -> Row:
-    return Row(
-        spacing=SPACE["2"],
-        vertical_alignment=CrossAxisAlignment.CENTER,
-        controls=[
-            Icon(icon, size=T.ICON_SM, color=T.tone_style(tone).accent),
-            T.text(
-                label,
-                level=T.TextLevel.CAPTION,
-                color=T.MUTED_TEXT,
-                width=64,
-            ),
-            Text(
-                value,
-                size=12,
-                expand=True,
-                max_lines=1,
-                overflow=TextOverflow.ELLIPSIS,
-                tooltip=value,
-                selectable=True,
-            ),
-        ],
-    )
-
-
 def _clean_row(state: BuildState, vm: BuildViewModel) -> ui.Control:
     """「清理 build 目录」开关：一行把开与不开的后果都写清楚。
 
-    关掉不只是少删一次：``flet clean`` 也一并跳过（它删的正是同一个 ``build/``，
-    留着它只会因为只读文件直接失败），于是变成增量构建。代价必须在开关旁边说完，
+    关掉后不再删除 ``build/``，变成增量构建。代价必须在开关旁边说完，
     别等构建出了怪结果再回头解释。
     """
     enabled = state.clean_build
@@ -495,12 +452,7 @@ def _outcome_row(state: BuildState, vm: BuildViewModel, page: ui.Page) -> ui.Con
 
 
 def _console_panel(state: BuildState) -> ui.Control:
-    """构建控制台：固定深底 + 等宽字体，与周围的卡片刻意拉开。
-
-    这一行里有 expand 的占位块，因此**不能**用 ``wrap=True``：Wrap 不是 Flex，
-    子项带 expand 会被 Flutter 判为 ParentDataWidget 错误，release 客户端只会
-    画出一个灰块，什么错误都看不到。
-    """
+    """构建控制台：固定深底 + 等宽字体；含 expand 子项，不能用 ``wrap=True``。"""
     return widgets.surface(
         expand=True,
         content=Column(

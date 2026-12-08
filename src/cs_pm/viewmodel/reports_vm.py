@@ -98,10 +98,6 @@ class ReportsState:
     def can_export(self) -> bool:
         return bool(self.rows)
 
-    @property
-    def active_range(self) -> str:
-        return next((label for label, value in RANGES if value == self.days), "全部")
-
 
 class ReportsViewModel(ViewModel[ReportsState]):
     """统计页的状态与命令。"""

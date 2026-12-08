@@ -1,13 +1,7 @@
-"""SQLModel 表定义。
+"""SQLModel 表定义，只描述"存什么"，不含业务规则。
 
-只描述"存什么"，不含任何业务规则。表名沿用历史库名，保证旧数据可直接读取。
-ORM 实体是**持久化实现细节**，因此不放在 models 层、也不外泄给业务层。
-
-时间列一律标注 :data:`~pydantic.NaiveDatetime`：全工程的时间语义是"本地时间的
-朴素 datetime"（见 :func:`cs_pm.models.dtos.as_local_naive`），而 sqlmodel 会把裸
-``datetime`` 映射成要求时区的 UTC 列，写入朴素值时会直接抛
-``Datetime values must have timezone information``。历史库里存的也是朴素值，
-所以不能用"改成 aware UTC"来绕过。
+时间列一律标注 :data:`~pydantic.NaiveDatetime`：全工程的时间语义是本地朴素时间，
+而 sqlmodel 会把裸 ``datetime`` 映射成要求时区的 UTC 列，写入朴素值会直接抛错。
 """
 
 from __future__ import annotations

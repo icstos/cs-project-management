@@ -1,10 +1,4 @@
-"""提交历史的采集与统计聚合。
-
-* :meth:`ReportService.sync_history` 从各仓库读取 git log 写入统计库，单个项目
-  失败不影响其余项目；
-* :meth:`ReportService.report` 一次聚合出统计页所需的全部数据（总量、每日趋势、
-  按项目分组、明细行），全部下推到 SQL，不在界面线程里做循环汇总。
-"""
+"""提交历史的采集与统计聚合：单个仓库失败不影响其余，聚合全部下推到 SQL。"""
 
 from __future__ import annotations
 
@@ -17,7 +11,6 @@ from cs_pm.infra.git_cli import GitError
 from cs_pm.infra.ports import CommitRepository, GitPort, ProjectRepository
 from cs_pm.models.dtos import (
     CommitRow,
-    ProjectTotals,
     Report,
     SyncOutcome,
     Totals,
@@ -123,7 +116,6 @@ class ReportService:
             project_id=project_id, since=since
         )
         daily = self._commits.daily_totals(project_id=project_id, since=since)
-        grouped = self._commits.project_totals(project_id=project_id, since=since)
         total_rows = self._commits.count(project_id=project_id, since=since)
         commits = self._commits.list_commits(project_id=project_id, since=since, limit=row_limit)
 
@@ -141,16 +133,6 @@ class ReportService:
                     commit=commit, project_name=names.get(commit.project_id, _UNKNOWN_PROJECT)
                 )
                 for commit in commits
-            ),
-            per_project=tuple(
-                ProjectTotals(
-                    project_id=row[0],
-                    project_name=names.get(row[0], _UNKNOWN_PROJECT),
-                    commits=row[1],
-                    insertions=row[2],
-                    deletions=row[3],
-                )
-                for row in grouped
             ),
             row_count=total_rows,
             truncated=total_rows > len(commits),

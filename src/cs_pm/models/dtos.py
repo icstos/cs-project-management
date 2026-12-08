@@ -1,15 +1,11 @@
-"""业务数据契约。
+"""业务数据契约：界面与视图模型只认识这里的冻结 DTO，不接触 ORM 实体或会话。
 
-界面与视图模型只认识这里的**不可变对象**，永远不接触 ORM 实体或数据库会话，
-因此可以安全地跨线程传递、随意缓存，也不会出现"会话关闭后属性失效"的问题。
-
-本模块只描述数据形状与它自身的派生读数（``net`` / ``short_hash`` / ``warnings``
-之类的一次性推导），不编排任何流程；带副作用的逻辑属于 service，
-带交互的逻辑属于 viewmodel。
+可安全跨线程传递；只描述数据形状与派生读数，流程编排属于 service / viewmodel。
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -29,7 +25,6 @@ __all__ = [
     "CommitRow",
     "GitStatus",
     "Project",
-    "ProjectTotals",
     "Readiness",
     "RemoveReport",
     "Report",
@@ -38,6 +33,7 @@ __all__ = [
     "TreeStats",
     "TrendPoint",
     "as_local_naive",
+    "format_argv",
 ]
 
 
@@ -46,6 +42,11 @@ def as_local_naive(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value
     return value.astimezone().replace(tzinfo=None)
+
+
+def format_argv(argv: Sequence[str]) -> str:
+    """拼成可直接复制的命令行；含空格的参数补引号。日志与界面预览共用。"""
+    return " ".join(f'"{arg}"' if " " in arg else arg for arg in argv)
 
 
 # --------------------------------------------------------------------------- Git
@@ -78,7 +79,6 @@ class Change:
 class GitStatus:
     """一次仓库探测的结果快照。"""
 
-    is_repo: bool = False
     has_remote: bool = False
     has_local_changes: bool = False
     has_gitignore: bool = False
@@ -180,26 +180,12 @@ class TrendPoint:
 
 
 @dataclass(frozen=True, slots=True)
-class ProjectTotals:
-    project_id: int
-    project_name: str
-    commits: int = 0
-    insertions: int = 0
-    deletions: int = 0
-
-    @property
-    def net(self) -> int:
-        return self.insertions - self.deletions
-
-
-@dataclass(frozen=True, slots=True)
 class Report:
     """统计页所需的全部数据，一次查询就绪。"""
 
     totals: Totals = Totals()
     trend: tuple[TrendPoint, ...] = ()
     rows: tuple[CommitRow, ...] = ()
-    per_project: tuple[ProjectTotals, ...] = ()
     row_count: int = 0
     truncated: bool = False
 
@@ -250,13 +236,9 @@ class CommandResult:
         return self.returncode == 0 and not self.timed_out
 
     @property
-    def output_lines(self) -> int:
-        return len(self.stdout.splitlines()) + len(self.stderr.splitlines())
-
-    @property
     def command(self) -> str:
         """可读的命令行，用于日志与错误文案。"""
-        return " ".join(f'"{arg}"' if " " in arg else arg for arg in self.argv)
+        return format_argv(self.argv)
 
     @property
     def message(self) -> str:
@@ -275,9 +257,7 @@ class TreeStats:
 
     exists: bool = False
     files: int = 0
-    directories: int = 0
     bytes: int = 0
-    top: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -306,10 +286,6 @@ class RemoveReport:
     @property
     def first_blocker(self) -> Blocker | None:
         return self.blockers[0] if self.blockers else None
-
-    @property
-    def remaining(self) -> int:
-        return max(self.total - self.removed, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -364,7 +340,7 @@ class BuildPlan:
     verbose: int = 0
     exclude_globs: tuple[str, ...] = ()
     include_globs: tuple[str, ...] = ()
-    #: 打包前是否清理源目录下的 ``build``（内置删除 + ``flet clean``）。
+    #: 打包前是否清理源目录下的 ``build``（内置删除）。
     #: 由**打包页**的开关控制，不属于设置页那套持久化参数：它是一次构建的选择，
     #: 关掉就变成"基于上一次 build 目录的增量构建"，默认开（从零构建更可预期）。
     clean_build: bool = True
@@ -393,7 +369,7 @@ class BuildPlan:
 
     @property
     def build_dir(self) -> Path:
-        """flet 在源目录下的构建目录 —— ``flet clean`` 删的就是它。"""
+        """flet 在源目录下的构建目录（打包前由程序内置删除）。"""
         return Path(self.source) / (self.cleanup_globs[0] if self.cleanup_globs else "build")
 
 
@@ -417,8 +393,4 @@ class BuildOutcome:
 
     ok: bool
     detail: str
-    command: str = ""
     output: str = ""
-    artifact: str = ""
-    seconds: float = 0.0
-    lines: int = 0

@@ -1,22 +1,9 @@
-"""界面基础件：把 cs-ui 的组件装配成这个产品说话的词汇。
+"""界面基础件：按钮、标签、卡片、空态、骨架屏与提示的唯一出口。
 
-各视图只关心"内容"，不关心"样式"：这里是按钮、标签、卡片、空态、指标卡、
-骨架屏与提示的唯一出口。所有取值来自 :mod:`cs_pm.view.design`（它又只取自 cs-ui 的
-令牌），因此间距、圆角、字号、语义色在全应用只有一套。
-
-三条约定
---------
-1. **按钮四种意图**：主操作 :func:`filled`、次操作 :func:`outlined`、
-   低优先级 :func:`text_btn`、破坏性 :func:`danger` —— 一屏只该有一个主操作。
-2. **提示统一走 :func:`toast`**，它落到 cs-ui 的 :class:`ui.Message`（顶部居中、
-   三秒自走）；不要再用 SnackBar，弹层栈一次只挂一条。
-3. **纯构件，不含业务判断**：需要判断的地方都发生在视图模型里。
-
-关于"为什么还要包一层"
-----------------------
-cs-ui 给的是通用组件（``Button`` 只有三档强调、``Tag`` 只有语气），而本产品有
-固定的语汇：主操作叫"添加项目"、状态标签要带勾/叹号图标、指标卡要吃掉栅格列。
-包一层的价值是**把这些默认值收在一处**：改一处，八个页面一起变。
+视图只管内容，样式默认值收在这里，取值来自 :mod:`cs_pm.view.design`。
+按钮分主/次/文字/破坏四种意图，提示统一走 :func:`toast`（三个页面共用一条通道）。
+构件不含业务判断。``visible`` 参数用于互斥按钮常驻切换，避免重渲染时按位置配对
+替换整项导致 Flutter 的父数据错配。
 """
 
 from __future__ import annotations
@@ -55,7 +42,6 @@ from ui import (
 
 from cs_pm.models.enums import Permission, Tone
 from cs_pm.view import design as T
-from cs_pm.viewmodel.formatting import format_count
 
 __all__ = [
     "busy_block",
@@ -63,7 +49,6 @@ __all__ = [
     "command_steps",
     "confirm_dialog",
     "danger",
-    "diff_text",
     "empty_state",
     "event_value",
     "filled",
@@ -78,6 +63,7 @@ __all__ = [
     "outlined",
     "page_header",
     "page_shell",
+    "path_row",
     "permission_pill",
     "pill",
     "skeleton_block",
@@ -141,11 +127,7 @@ def filled(
     visible: bool = True,
     tooltip: str | None = None,
 ) -> Button:
-    """主操作：实色填充，一屏只该有一个。
-
-    ``visible`` 用于"两个互斥按钮常驻、只切可见性"的场合：组件重渲染时
-    在列表里换掉一整项会让 flet 按位置配对，容易把父数据错配到别的控件上。
-    """
+    """主操作：实色填充，一屏只该有一个。"""
     return Button(
         text,
         icon=icon,
@@ -424,31 +406,6 @@ def permission_pill(permission: Permission) -> Tag:
     )
 
 
-def diff_text(insertions: int, deletions: int, *, size: int | None = None) -> Row:
-    """git 约定：新增绿、删除红。"""
-    return Row(
-        spacing=SPACE["2"],
-        tight=True,
-        vertical_alignment=CrossAxisAlignment.CENTER,
-        controls=[
-            T.text(
-                f"+{format_count(insertions)}",
-                level=T.TextLevel.LABEL,
-                size=size,
-                color=T.addition_color(),
-                weight=ui.FontWeight.W_600,
-            ),
-            T.text(
-                f"-{format_count(deletions)}",
-                level=T.TextLevel.LABEL,
-                size=size,
-                color=T.deletion_color(),
-                weight=ui.FontWeight.W_600,
-            ),
-        ],
-    )
-
-
 # --------------------------------------------------------------------------- 骨架
 def page_header(
     title_text: str,
@@ -509,6 +466,34 @@ def hint_row(icon: str, text: str, *, tone: Tone = Tone.INFO) -> Row:
 def inline_error(message: str) -> Row:
     """表单内的实时错误提示（错误色图标 + 说明，不改变布局高度）。"""
     return hint_row(Icons.ERROR_OUTLINE, message, tone=Tone.DANGER)
+
+
+def path_row(
+    icon: str,
+    label: str,
+    value: str,
+    *,
+    tone: Tone = Tone.NEUTRAL,
+    label_width: int = 64,
+) -> Row:
+    """一行「图标 + 固定宽标签 + 可复制路径」，打包页与设置页共用。"""
+    return Row(
+        spacing=SPACE["2"],
+        vertical_alignment=CrossAxisAlignment.CENTER,
+        controls=[
+            Icon(icon, size=T.ICON_SM, color=T.tone_style(tone).accent),
+            T.text(label, level=T.TextLevel.CAPTION, color=T.MUTED_TEXT, width=label_width),
+            Text(
+                value,
+                size=12,
+                expand=True,
+                max_lines=1,
+                overflow=TextOverflow.ELLIPSIS,
+                tooltip=value,
+                selectable=True,
+            ),
+        ],
+    )
 
 
 # --------------------------------------------------------------------------- 指标卡

@@ -1,18 +1,8 @@
 """设置页：``flet build`` 的参数配置。
 
-这一页的形态由 :mod:`cs_pm.models.build_options` 的字段清单决定 —— 视图不知道
-"有哪些参数"，只知道"``kind`` 怎么变成控件、``group`` 怎么分组"。新增一个
-可配置参数只需要在那张表里加一行，这里不用动。
-
-三条刻意的设计
---------------
-1. **左标签 + 右控件**，全部走 ``ui.FormRow``：标签右边缘、控件左边缘各成
-   一条竖线，扫读时沿着一条线就能把字段名读完（与项目对话框同一套表单语汇）。
-2. **每项都标出对应的命令行参数**（``--template`` …）：用户在界面上改的是
-   "模板所在文件夹"，同时也知道它落到哪条命令上 —— 页面底部的命令预览因此
-   看得懂、对得上。
-3. **命令预览随输入实时重算**（视图模型里是纯计算）：改一项参数，下面的命令
-   立刻跟着变，不需要先保存再回打包页确认。
+字段清单来自 :mod:`cs_pm.models.build_options`，视图只按 ``kind`` 选控件、按
+``group`` 分组。表单走 ``ui.FormRow`` 对齐，每项标出对应命令行参数，命令预览随输入
+实时重算（纯计算，来自视图模型）。
 """
 
 from __future__ import annotations
@@ -35,7 +25,6 @@ from ui import (
     Switch,
     Text,
     TextField,
-    TextOverflow,
 )
 
 from cs_pm.models.build_options import BuildOption, OptionKind, groups_of, options_of
@@ -55,8 +44,7 @@ _GROUP_ICONS: dict[str, str] = {
 }
 
 _STATUS_CARD_WIDTH = 96
-#: 标签列宽。FormRow 默认 96 只放得下四个汉字加冒号，本页有「生成文件夹根目录」
-#: 这种七个字的标签 —— 不指定就会折成两行，整列标签看着参差。
+#: 标签列宽：默认 96 放不下「生成文件夹根目录」，会折行
 _LABEL_WIDTH = 132
 
 
@@ -192,34 +180,18 @@ def _status_card(state: SettingsState, *, on_probe) -> ui.Control:
                             "重新探测 flet 命令",
                             lambda _: on_probe(),
                         ),
-                        widgets.muted("改完点保存即生效", size=11),
                     ],
                 ),
                 Row(spacing=SPACE["2"], wrap=True, run_spacing=SPACE["2"], controls=pills),
-                _path_row(Icons.INVENTORY_2_OUTLINED, "产物示例", state.sample or "—"),
+                widgets.path_row(
+                    Icons.INVENTORY_2_OUTLINED,
+                    "产物示例",
+                    state.sample or "—",
+                    label_width=_STATUS_CARD_WIDTH,
+                ),
                 *notes,
             ],
         )
-    )
-
-
-def _path_row(icon: str, label: str, value: str) -> Row:
-    return Row(
-        spacing=SPACE["2"],
-        vertical_alignment=CrossAxisAlignment.CENTER,
-        controls=[
-            Icon(icon, size=T.ICON_SM, color=T.MUTED_TEXT),
-            T.text(label, level=T.TextLevel.CAPTION, color=T.MUTED_TEXT, width=_STATUS_CARD_WIDTH),
-            Text(
-                value,
-                size=12,
-                expand=True,
-                max_lines=1,
-                overflow=TextOverflow.ELLIPSIS,
-                tooltip=value,
-                selectable=True,
-            ),
-        ],
     )
 
 

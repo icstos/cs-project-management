@@ -1,17 +1,6 @@
-"""应用设置的业务编排：读取、校验、保存，以及"当前生效的参数"。
+"""应用设置：默认值打底、保存值覆盖，写入前校验并归一路径与枚举。
 
-三条职责，都带判断，所以放在 service 而不是 infra 或 view：
-
-1. **合并**：``默认值（由运行环境/环境变量推导）`` 打底，数据库里存过的值覆盖上去。
-   保存值优先 —— 用户在设置页按下的保存就是他真正的意图，环境变量只负责
-   "还没保存过时用什么"；
-2. **校验**：空路径、相对路径、不存在的模板目录、版本号格式……这些要拦在保存前，
-   而不是等到打包时才发现（那时用户已经等了十分钟）；
-3. **归一**：用户输入的 ``D:\\Softwares\\`` 与 ``D:\\Softwares`` 存成同一个值，
-   所以保存前先过一遍解析再写库，界面回读到的也就是整理过的样子。
-
-服务无状态：每次读取都直接问存储，因此设置页保存后，打包页下一次取参数
-就已经是新的了，不需要重启程序。
+服务不缓存参数包，设置页保存后打包页下一次取参即为新值，无需重启。
 """
 
 from __future__ import annotations
@@ -51,11 +40,6 @@ class SettingsService:
     def current(self) -> BuildSettings:
         """当前生效的参数包（打包服务每次取都拿到这一份）。"""
         return self._current
-
-    @property
-    def defaults(self) -> BuildSettings:
-        """默认值：由运行环境推导，未保存过任何设置时生效。"""
-        return self._defaults
 
     def reload(self) -> BuildSettings:
         """从存储重新读一遍。程序启动时调用一次即可；读不出来就退回默认值。"""
@@ -100,16 +84,6 @@ class SettingsService:
             self._current.template_dir or "（flet 默认）",
             self._current.target,
         )
-        return self._current
-
-    def reset(self) -> BuildSettings:
-        """清空保存的设置，回到默认值。"""
-        try:
-            self._store.clear()
-        except Exception as exc:
-            raise SettingsError(f"恢复默认失败：{exc}") from exc
-        self._current = self._defaults
-        logger.info("已恢复默认设置")
         return self._current
 
     # ------------------------------------------------------------------ 校验

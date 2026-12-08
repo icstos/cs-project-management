@@ -60,10 +60,6 @@ def log_dir() -> Path:
     return data_dir() / "logs"
 
 
-def assets_dir() -> Path:
-    return PACKAGE_ROOT / "assets"
-
-
 def build_output_root(default: str) -> Path:
     """打包产物的落盘根目录。
 
@@ -89,7 +85,6 @@ def build_template_dir(output_root: Path, override_env: str = "CSPM_FLET_TEMPLAT
 
 __all__ = [
     "PACKAGE_ROOT",
-    "assets_dir",
     "build_output_root",
     "build_template_dir",
     "data_dir",

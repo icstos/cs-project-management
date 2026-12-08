@@ -9,24 +9,5 @@
 * :class:`~cs_pm.viewmodel.commit_vm.CommitViewModel` —— 提交与推送
 * :class:`~cs_pm.viewmodel.reports_vm.ReportsViewModel` —— 统计与导出
 * :class:`~cs_pm.viewmodel.build_vm.BuildViewModel` —— 打包
+* :class:`~cs_pm.viewmodel.settings_vm.SettingsViewModel` —— 打包参数
 """
-
-from cs_pm.viewmodel.app_vm import AppState, AppViewModel, Tab
-from cs_pm.viewmodel.base import (
-    Notice,
-    PlatformAction,
-    PlatformRequest,
-    Shortcut,
-    ViewModel,
-)
-
-__all__ = [
-    "AppState",
-    "AppViewModel",
-    "Notice",
-    "PlatformAction",
-    "PlatformRequest",
-    "Shortcut",
-    "Tab",
-    "ViewModel",
-]

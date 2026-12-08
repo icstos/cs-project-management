@@ -1,27 +1,9 @@
-"""设计层：cs-ui 令牌在本项目里的**语义投影**。
+"""设计层：cs-ui 令牌在本产品里的语义投影。
 
-这里不再定义颜色、字号、排印律 —— 那些是 :mod:`ui.core.tokens` /
-:mod:`ui.core.typography` / :mod:`ui.core.theme` 的职责，全应用只有一套。
-本模块只回答"这个产品特有的几个决定"：
-
-* **间距与尺寸**：页面边距、模块间距、卡片内边距、侧栏宽度、图表高度……
-  值全部取自 4px 网格（``SPACE``），名字说明用途；
-* **文字层级**：把 cs-ui 的八个字号档收成本项目用得到的五级
-  （``DISPLAY`` / ``TITLE`` / ``BODY`` / ``LABEL`` / ``CAPTION``），
-  并保证"任何显式样式都带颜色"；
-* **语义色**：``Tone`` → cs-ui 的强调角色（``primary`` / ``success`` …），
-  取色走 ``accent_text`` / ``accent_soft``，因此明暗两套主题自动成立；
-* **品牌标识**：侧栏 logo 的微渐变，是本产品唯一一处自选色。
-
-三条硬规则（都是踩过的坑，改动前先读）
-
-1. **颜色只写角色名或语义函数**，不写死十六进制 —— 写死的那一刻，深色模式就瞎了。
-2. **传了 ``style`` 就必须显式给 ``color``**：Flutter 收到 ``TextStyle`` 是整体
-   替换而不是合并，缺色会落到白色（浅色主题下等于隐形）。:func:`text` 已兜底。
-   唯一例外是 :func:`button_text_style`：按钮的前景由 ``ButtonStyle.color`` 按状态给，
-   样式里再写颜色反而会盖掉实心底上的反白字。
-3. **明暗不在这里判断**。cs-ui 的 ``semantic_text`` 会读当前主题模式，
-   切换主题由外壳的 ``use_theme()`` 触发整棵树重渲染；本模块不维护任何全局状态。
+颜色、字号、排印律只来自 cs-ui；这里只固定间距、五级文字层级与语义色。
+三条硬约束：颜色只写角色名或语义函数（写死色值深色模式会瞎）；给 ``style`` 就必须
+显式给 ``color``（Flutter 整体替换 TextStyle，:func:`text` 已兜底，按钮例外见
+:func:`button_text_style`）；明暗不在本模块判断，由外壳重渲染驱动。
 """
 
 from __future__ import annotations
@@ -34,29 +16,23 @@ from ui import (
     ICON_SIZE,
     RADIUS,
     SPACE,
-    Alignment,
     Animation,
     AnimationCurve,
     Border,
     BoxShadow,
     Colors,
     ColorValue,
-    Control,
     IconData,
     Icons,
-    LinearGradient,
     Text,
     TextStyle,
 )
 from ui.core import typography as tp
-from ui.core.tokens import accent_soft, accent_text, overlay
+from ui.core.tokens import accent_soft, accent_text
 
 from cs_pm.models.enums import Tone
 
 # =========================================================================== 布局
-#: 12 列栅格：``ResponsiveRow`` 的 ``col`` 取值以它为准（12 / 6 / 4 / 3 / 2）。
-GRID_COLUMNS = 12
-
 #: 页面边距：内容区与窗口边缘的呼吸空间（cs-ui 的 medium 档）
 PAGE_PADDING = SPACE["6"]
 #: 模块（页头 / 工具栏 / 内容块）之间的纵向间距
@@ -82,12 +58,8 @@ SIDEBAR_ROW_PADDING = (10, 14, 10, 10)  # 与 cstos `_list_row` 一致
 SIDEBAR_SELECTED_BAR = 3  # 选中行左侧强调竖条宽度（px），与 cstos 一致
 #: 对话框内容区宽度
 DIALOG_WIDTH = 480
-#: 列表型容器的高度上限（左栏项目列表）
-LIST_MAX_HEIGHT = 220
 #: 趋势图高度
 CHART_HEIGHT = 260
-#: 状态栏高度（与 cs-ui StatusBar 一致）
-STATUS_BAR_HEIGHT = 30
 
 ICON_SM = ICON_SIZE["sm"]
 ICON_MD = ICON_SIZE["md"]
@@ -101,16 +73,11 @@ RADIUS_MD = RADIUS["md"]
 RADIUS_LG = RADIUS["lg"]
 RADIUS_XL = RADIUS["xl"]
 RADIUS_PILL = RADIUS["full"]
-
-RADIUS_INPUT = RADIUS["md"]
-RADIUS_BUTTON = RADIUS["md"]
 RADIUS_CARD = RADIUS["lg"]
-RADIUS_DIALOG = RADIUS["xl"]
 
 # =========================================================================== 动效
 DURATION_FAST = 120
 DURATION_BASE = 200
-DURATION_SLOW = 320
 
 
 def animate(*, duration: int = DURATION_BASE) -> Animation:
@@ -296,49 +263,13 @@ def deletion_color() -> ColorValue:
     return accent_text("danger")
 
 
-# --------------------------------------------------------------------------- 品牌
-def brand_gradient() -> LinearGradient:
-    """侧栏标识的微渐变：小面积使用，作为产品唯一的自选色。"""
-    colors = ["#3E4EA8", "#6D7BE0"] if ui.current_mode() == "dark" else ["#4356C7", "#6A78E4"]
-    return LinearGradient(
-        begin=Alignment.TOP_LEFT,
-        end=Alignment.BOTTOM_RIGHT,
-        colors=colors,
-    )
-
-
 # =========================================================================== 阴影
 def card_shadow(*, hover: bool = False) -> BoxShadow:
     """卡片投影：极淡、向下的柔和阴影；悬停时加深一档。"""
     return ui.elevation(2 if hover else 1)
 
 
-def floating_shadow() -> BoxShadow:
-    """浮层（对话框 / 菜单 / Toast）投影。"""
-    return ui.elevation(3)
-
-
-def pressed_shadow() -> BoxShadow:
-    """按下时的投影：比静止态更贴地，制造"被按下去"的反馈。"""
-    return ui.elevation(0)
-
-
 # =========================================================================== 线条与状态层
 def hairline() -> Border:
     """1px 发丝线（卡片描边、分隔线）。"""
     return Border.all(1, BORDER_COLOR)
-
-
-def divider(**kwargs: object) -> Control:
-    """一条水平发丝线。"""
-    return ui.Divider(height=1, thickness=1, color=BORDER_COLOR, **kwargs)
-
-
-def hover_layer() -> ColorValue:
-    """悬停时的薄底（跟随主题的 8% 面层）。"""
-    return overlay(0.08)
-
-
-def selected_layer() -> ColorValue:
-    """选中项的底：主色 12%，比悬停更明确但仍不刺眼。"""
-    return ui.selected_layer("normal")

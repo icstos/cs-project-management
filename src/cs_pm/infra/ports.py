@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 from cs_pm.models.dtos import (
     ArchiveReport,
@@ -23,7 +23,6 @@ from cs_pm.models.dtos import (
     CommitOutcome,
     GitStatus,
     Project,
-    RemoveReport,
     TreeStats,
 )
 from cs_pm.models.enums import Permission
@@ -48,7 +47,6 @@ LineSink = Callable[[str, str], None]
 PhaseSink = Callable[[str], None]
 
 
-@runtime_checkable
 class CommandRunner(Protocol):
     """执行外部命令。退出码非零**不抛异常**，是否算失败由调用方判断。"""
 
@@ -63,7 +61,6 @@ class CommandRunner(Protocol):
     ) -> CommandResult: ...
 
 
-@runtime_checkable
 class GitPort(Protocol):
     """读写本地 Git 仓库。"""
 
@@ -78,15 +75,12 @@ class GitPort(Protocol):
     async def commit(self, repo_path: str, message: str, *, push: bool) -> CommitOutcome: ...
 
 
-@runtime_checkable
 class PackagerPort(Protocol):
     """把项目目录构建成可分发程序（``flet build``）。"""
 
     def peek_executable(self) -> str: ...
 
     async def probe(self) -> tuple[bool, str]: ...
-
-    def clean_argv(self, plan: BuildPlan) -> tuple[str, ...]: ...
 
     def build_argv(self, plan: BuildPlan) -> tuple[str, ...]: ...
 
@@ -101,7 +95,6 @@ class PackagerPort(Protocol):
     ) -> BuildOutcome: ...
 
 
-@runtime_checkable
 class ProjectRepository(Protocol):
     """项目台账的持久化。实现内部自行管理事务与连接。"""
 
@@ -129,7 +122,6 @@ class ProjectRepository(Protocol):
     def save_statuses(self, entries: Sequence[tuple[int, GitStatus]]) -> list[Project]: ...
 
 
-@runtime_checkable
 class CommitRepository(Protocol):
     """提交历史与统计聚合。"""
 
@@ -155,25 +147,17 @@ class CommitRepository(Protocol):
         self, *, project_id: int | None = None, since: date | None = None
     ) -> list[tuple[str, int, int, int]]: ...
 
-    def project_totals(
-        self, *, project_id: int | None = None, since: date | None = None
-    ) -> list[tuple[int, int, int, int]]: ...
 
-
-@runtime_checkable
 class FileSystemPort(Protocol):
     """目录占用统计、递归删除与"整目录搬进历史版本"。"""
 
     def tree_stats(self, root: str) -> TreeStats: ...
-
-    def remove_tree(self, root: str) -> RemoveReport: ...
 
     def archive_tree(self, source: str, target: str) -> ArchiveReport:
         """把 ``source`` 整个移到 ``target``；同卷时是一次改名，失败不动原目录。"""
         ...
 
 
-@runtime_checkable
 class SettingsPort(Protocol):
     """应用设置的键值存储。
 
@@ -185,12 +169,7 @@ class SettingsPort(Protocol):
 
     def save(self, values: Mapping[str, str]) -> None: ...
 
-    def clear(self) -> None:
-        """删掉所有保存过的设置，读回时落到默认值。"""
-        ...
 
-
-@runtime_checkable
 class SystemShellPort(Protocol):
     """操作系统集成。"""
 
@@ -205,7 +184,6 @@ class SystemShellPort(Protocol):
         ...
 
 
-@runtime_checkable
 class PathPort(Protocol):
     """把用户带来的各种路径写法收敛成本机可用形态，并给出可用性判据。"""
 

@@ -1,11 +1,7 @@
 """项目管理页：搜索、筛选、排序与增删改。
 
-视图只做两件事：**读取状态渲染** 和 **把用户动作交给视图模型**。
-过滤与排序的结果由状态自身派生（``state.visible``），因此界面永远不会出现
-"筛了但没生效"的中间态。
-
-卡片是页面里最重的视觉元素，因此承担了"悬停轻微抬起"的反馈：悬停中的卡片 id
-放在组件本地 ``use_state`` 里，只有投影变化，不触碰任何业务状态。
+结果由 ``state.visible`` 派生，界面不出现"筛了但没生效"的中间态；悬停投影只放在
+组件本地 ``use_state``，不碰业务状态。
 """
 
 from __future__ import annotations
@@ -136,8 +132,7 @@ def _toolbar(*, state, vm: ProjectsViewModel) -> ui.Control:
     projects = state.projects
     matched = len(state.visible)
 
-    # 注意：Row(wrap=True) 的子项不能带 expand（Flutter 会因父数据不匹配而报错），
-    # 所以把「需要吃掉剩余宽度」的元素放在不换行的第一行。
+    # wrap=True 的子项不能带 expand：撑宽元素放在不换行的第一行
     return Column(
         spacing=T.FIELD_GAP,
         tight=True,

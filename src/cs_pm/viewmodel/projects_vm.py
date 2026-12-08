@@ -1,12 +1,7 @@
 """项目管理视图模型：搜索、筛选、排序与增删改。
 
-视图把"用户干了什么"翻译成这里的命令，这里负责状态流转与业务调用，
-再把结果放回不可变状态；视图只根据状态渲染，不做任何判断。
-
-路径输入是本模块最讲究的一段，规则与理由写在
-:meth:`ProjectsViewModel.change_path` / :meth:`ProjectsViewModel.commit_path`
-的注释里：输入过程中的整理与输入完成后的整理必须分开，否则用户敲
-``D:\\`` 时字符会当场被吃掉。
+视图把动作翻成命令，这里流转状态并调服务。路径整理分输入中与输入完成两步，
+理由见 :meth:`ProjectsViewModel.change_path` / :meth:`ProjectsViewModel.commit_path`。
 """
 
 from __future__ import annotations

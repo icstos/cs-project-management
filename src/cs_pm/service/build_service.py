@@ -1,18 +1,7 @@
-"""Flet 打包的业务编排。
+"""Flet 打包的业务编排：推导参数、体检、腾产物目录、执行。
 
-把"把某个项目打包成一个 Windows 程序"里**属于判断**的部分留在这里，
-把**属于技术**的部分（拼 flet 命令行、跑子进程）交给
-:class:`~cs_pm.infra.ports.PackagerPort`：
-
-1. **推导参数** :meth:`BuildService.plan` —— 纯计算，产物目录 =
-   ``<发布根目录>/<源目录名>``，``--artifact`` / ``--product`` 取台账里的项目名称；
-2. **体检** :meth:`BuildService.precheck` —— 把"必然失败"的情况（源目录没了、
-   模板目录没了、输出目录套在源目录里）拦在真正开跑之前，别让用户白等十分钟；
-3. **腾出产物目录** :meth:`BuildService.inspect` / :meth:`BuildService.archive` ——
-   已有文件时先把整个目录移入同级的「历史版本」文件夹（名字追加 ``-before-时间``），
-   移不动（文件被占用）时返回具体原因，原目录保持原样；
-4. **执行** :meth:`BuildService.run` —— 交给打包端口跑完整轮（默认先清源目录的
-   ``build``；打包页的开关关掉时跳过清理，直接增量构建），输出按行实时回流。
+命令行拼装与子进程交给 :class:`~cs_pm.infra.ports.PackagerPort`；体检把必然失败的
+情况（源目录 / 模板缺失、输出套在源目录内）拦在开跑之前。
 """
 
 from __future__ import annotations

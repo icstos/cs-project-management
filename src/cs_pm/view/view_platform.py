@@ -1,12 +1,5 @@
-"""视图层的平台适配：把 cs-ui / Flet 提供的系统能力接到视图模型的请求上。
-
-视图模型只发出 :class:`~cs_pm.viewmodel.base.PlatformRequest`，具体怎么读剪贴板、
-怎么弹系统对话框由这里决定。反向也成立：键盘事件在这里被归一化成
-:class:`~cs_pm.viewmodel.base.Shortcut` 再交给视图模型，视图模型因此完全不认识
-任何控件类型。
-
-本模块还提供两个小工具钩子，让每个页面用两行代码接好这套通道。
-"""
+"""视图层平台适配：执行 :class:`~cs_pm.viewmodel.base.PlatformRequest`，并把键盘事件
+归一化成 :class:`~cs_pm.viewmodel.base.Shortcut` 后交给视图模型。"""
 
 from __future__ import annotations
 
@@ -139,13 +132,9 @@ class FletPlatform:
 
 # --------------------------------------------------------------------------- 钩子
 def use_platform_requests(platform: FletPlatform, vm: ViewModel) -> None:
-    """把视图模型发出的平台请求交给 :class:`FletPlatform` 执行。
+    """``vm.request`` 只作依赖比较，真正要执行的那条经 ``claim_request`` 一次性取走。
 
-    ``vm.request`` 只作依赖比较（"换了一条新的"就重跑 effect）；要执行的那条经
-    :meth:`~cs_pm.viewmodel.base.ViewModel.claim_request` 一次性取走。这一层不能省：
-    flet 的 effect **在组件每次挂载后都会无条件跑一遍**，而切页签回来就是重新挂载，
-    只判断 ``request is not None`` 会把上一次的请求再执行一遍 —— 现象就是选过一次
-    目录、切走再切回来，系统目录框自己又弹出来。
+    effect 每次挂载都会跑，直接判断非空会把上次请求重做一遍（切页签回来目录框自弹）。
     """
     request = vm.request
 

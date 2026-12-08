@@ -21,12 +21,10 @@ from cs_pm.infra.git_cli import GitCli
 from cs_pm.infra.localfs import LocalFileSystem
 from cs_pm.infra.localpaths import LocalPaths
 from cs_pm.infra.logs import LogSetup
-from cs_pm.infra.persistence import (
-    Database,
-    SqlCommitRepository,
-    SqlProjectRepository,
-    SqlSettingsRepository,
-)
+from cs_pm.infra.persistence.commit_store import SqlCommitRepository
+from cs_pm.infra.persistence.database import Database
+from cs_pm.infra.persistence.project_store import SqlProjectRepository
+from cs_pm.infra.persistence.settings_store import SqlSettingsRepository
 from cs_pm.infra.process import SubprocessRunner
 from cs_pm.infra.shell import ExplorerShell
 from cs_pm.models.settings import (
@@ -35,13 +33,11 @@ from cs_pm.models.settings import (
     LogSettings,
     env_flag,
 )
-from cs_pm.service import (
-    BuildService,
-    CommitService,
-    ProjectService,
-    ReportService,
-    SettingsService,
-)
+from cs_pm.service.build_service import BuildService
+from cs_pm.service.commit_service import CommitService
+from cs_pm.service.project_service import ProjectService
+from cs_pm.service.report_service import ReportService
+from cs_pm.service.settings_service import SettingsService
 from cs_pm.viewmodel.app_vm import AppViewModel
 
 __all__ = ["Application", "Services", "build_application"]
@@ -69,7 +65,7 @@ class Application:
     def start(self, *, flet_version: str = "") -> None:
         """进程起步：装配日志并记下启动环境。
 
-        必须在 ``ft.run`` **之前**调用 —— flet 只在根 logger 还没有 handler 时
+        必须在 ``ui.run`` **之前**调用 —— flet 只在根 logger 还没有 handler 时
         才 ``basicConfig``，先装好才能把框架自身的日志一起收进文件。
         """
         self.log.setup()

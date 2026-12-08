@@ -1,22 +1,8 @@
-"""目录占用统计、"能删得掉"的递归删除，以及"整目录搬进历史版本"。
+"""目录统计、递归删除与整目录存档。
 
-打包前要先把产物目录腾出来，而在 Windows 上失败几乎只有两类原因：
-
-* **只读属性**——git 的 object 文件、从压缩包里解出来的文件都带只读位，
-  ``shutil.rmtree`` 遇到它们直接报 ``Access denied``；
-* **文件被占用**——上一次打包出来的程序还在运行、或资源管理器/终端把工作目录
-  停在里面，内核会拒绝删除（共享冲突）。
-
-这里把两类都处理掉：只读先去掉只读位再重试一次，被占用的则记下具体路径与原因，
-交给上层给出"关掉程序再重试"这种能直接照做的提示 —— 而不是一个裸的
-``PermissionError`` 让用户一头雾水。
-
-:func:`archive_tree` 是"腾空"的另一种做法：不动内容、只把整个目录挪进历史版本
-文件夹。存档目录与产物目录同属一个父级（同一个卷），所以那里的移动是一次改名：
-瞬间完成、不额外占空间，只读文件也不碍事（不像删除要先去掉只读位）。
-
-纯文件系统操作，不碰数据库也不碰界面；统计、删除与移动都可能涉及上万个文件，
-调用方负责把它丢进线程池。
+Windows 上删除失败通常是只读位或文件被占用；这里先去只读位重试，仍失败则记下
+具体路径与原因。:func:`archive_tree` 是"不删只搬"的腾空方式：同卷改名，瞬间完成。
+三者都可能涉及上万文件，调用方负责丢进线程池。
 """
 
 from __future__ import annotations
@@ -33,9 +19,6 @@ from cs_pm.models.dtos import ArchiveReport, Blocker, RemoveReport, TreeStats
 
 logger = logging.getLogger(__name__)
 
-#: 统计时列出多少个顶层条目（用于"这个目录里都是什么"的预览）
-TOP_SAMPLE = 6
-
 #: Windows 上表示"文件正被占用/没有权限"的错误码：拒绝访问、共享冲突、区域被锁
 _LOCKED_WINERROR = frozenset({5, 32, 33})
 
@@ -46,36 +29,26 @@ class LocalFileSystem:
     def tree_stats(self, root: str) -> TreeStats:
         return tree_stats(root)
 
-    def remove_tree(self, root: str) -> RemoveReport:
-        return remove_tree(root)
-
     def archive_tree(self, source: str, target: str) -> ArchiveReport:
         return archive_tree(source, target)
 
 
-def tree_stats(root: str | Path, *, top_sample: int = TOP_SAMPLE) -> TreeStats:
-    """统计 ``root`` 下的文件数、目录数与总字节数。
-
-    单个条目读不到（权限、被删掉）就跳过，统计这类"看一眼"的操作不该整体失败。
-    """
+def tree_stats(root: str | Path) -> TreeStats:
+    """统计 ``root`` 下的文件数与总字节数；读不到的条目跳过，不让预览整体失败。"""
     target = Path(root)
     if not target.is_dir():
         return TreeStats(exists=target.exists())
 
-    files = directories = total = 0
-    top: list[str] = []
+    files = total = 0
 
     def on_error(exc: OSError) -> None:
         logger.debug("统计目录时跳过 %s：%s", exc.filename, exc)
 
     for entry in os.scandir(target):
-        if len(top) < top_sample:
-            top.append(entry.name + ("/" if entry.is_dir(follow_symlinks=False) else ""))
         if entry.is_dir(follow_symlinks=False):
-            for walk_root, dir_names, file_names in os.walk(entry.path, onerror=on_error):
-                directories += len(dir_names)
+            for walk_root, _, file_names in os.walk(entry.path, onerror=on_error):
+                files += len(file_names)
                 for name in file_names:
-                    files += 1
                     with contextlib.suppress(OSError):
                         total += os.stat(os.path.join(walk_root, name)).st_size
         elif entry.is_file(follow_symlinks=False):
@@ -83,13 +56,7 @@ def tree_stats(root: str | Path, *, top_sample: int = TOP_SAMPLE) -> TreeStats:
             with contextlib.suppress(OSError):
                 total += entry.stat().st_size
 
-    return TreeStats(
-        exists=True,
-        files=files,
-        directories=directories,
-        bytes=total,
-        top=tuple(top),
-    )
+    return TreeStats(exists=True, files=files, bytes=total)
 
 
 def remove_tree(root: str | Path) -> RemoveReport:
@@ -149,17 +116,11 @@ def remove_tree(root: str | Path) -> RemoveReport:
 
 
 def archive_tree(source: str | Path, target: str | Path) -> ArchiveReport:
-    """把 ``source`` 整个搬到 ``target``（旧版本进「历史版本」文件夹）。
+    """把 ``source`` 整个搬到 ``target``；目标重名时追加 ``-2`` / ``-3``。
 
-    为什么先试 ``os.rename`` 再退回 ``shutil.move``：存档目录与产物目录同父级，
-    正常情况下这一步就是同一卷上的改名 —— 瞬间完成，读文件与占空间都不发生。
-    只有确实跨卷（``EXDEV``，例如父目录是映射盘）才交给 ``shutil.move`` 做复制 +
-    删除。**不能**对任何 ``OSError`` 都退回 ``shutil``：目标已存在时它会把源目录
-    塞进目标里面（``dst/src``），那是另一种"搬了一半"。
-
-    目标已存在时自动追加 ``-2`` / ``-3``……：同一秒里连点两次打包，第二份不会
-    覆盖第一份。失败时返回 ``ok=False`` 与可直接展示的 ``reason``，**原目录保持
-    原样**（同卷改名是原子的，不存在"搬了一半"）。
+    优先 ``os.rename``（同卷改名，原子且不占空间），仅跨卷 ``EXDEV`` 才退回
+    ``shutil.move``；其他 ``OSError`` 不能乱退，否则目标已存在时会被塞成 ``dst/src``。
+    失败返回可直接展示的 ``reason``，原目录保持原样。
     """
     src, requested = Path(source), Path(target)
     if not src.exists():

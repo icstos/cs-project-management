@@ -137,27 +137,6 @@ class SqlCommitRepository:
                 for row in session.exec(statement).all()
             ]
 
-    def project_totals(
-        self, *, project_id: int | None = None, since: date | None = None
-    ) -> list[tuple[int, int, int, int]]:
-        """按项目聚合，返回 (项目 ID, 提交数, 新增行, 删除行)。"""
-        statement = (
-            select(
-                CommitEntity.project_id,
-                func.count(CommitEntity.id),
-                func.coalesce(func.sum(CommitEntity.insertions), 0),
-                func.coalesce(func.sum(CommitEntity.deletions), 0),
-            )
-            .where(*_conditions(project_id, since))
-            .group_by(CommitEntity.project_id)
-            .order_by(func.count(CommitEntity.id).desc())
-        )
-        with self._db.session() as session:
-            return [
-                (int(row[0]), int(row[1]), int(row[2]), int(row[3]))
-                for row in session.exec(statement).all()
-            ]
-
 
 # --------------------------------------------------------------------------- 内部
 def _conditions(project_id: int | None, since: date | None) -> list:

@@ -1,10 +1,6 @@
-"""统计页：趋势图、可排序明细表与 CSV 导出。
+"""统计页：按「概览 → 趋势 → 明细」三层递进，最后提供 CSV 导出。
 
-版式按"概览 → 趋势 → 明细"三层递进：先给六个指标卡，再给趋势图，最后给可排序
-的明细表，信息密度从低到高，符合"先扫一眼结论、再逐行核对"的阅读顺序。
-
-图表用 cs-ui 的 :class:`ui.BarChart`（继承自 flet-charts，配色与网格由框架按
-语义色派生），因此换主色 / 切明暗时曲线与网格会一起变，不需要在这里写色值。
+图表用 cs-ui 的 :class:`ui.BarChart`，配色随主题走，不在这里写死色值。
 """
 
 from __future__ import annotations
@@ -113,7 +109,6 @@ def _report_body(state: ReportsState, vm: ReportsViewModel) -> list[ui.Control]:
 
 # --------------------------------------------------------------------------- 构件
 def _toolbar(state: ReportsState, vm: ReportsViewModel) -> ui.Control:
-    # Row(wrap=True) 的子项不能带 expand：这里把需要撑开的元素放在第一行
     def pick_project(event) -> None:
         value = widgets.event_value(event)
         vm.set_project(None if value in (None, "all") else int(value))
@@ -316,15 +311,6 @@ def _table_card(state: ReportsState, vm: ReportsViewModel) -> ui.Control:
     rows = state.rows
     if state.loading and not rows:
         return widgets.skeleton_block(rows=5, text="正在汇总提交记录…")
-    if not rows:
-        return widgets.surface(
-            height=T.CHART_HEIGHT,
-            content=widgets.empty_state(
-                Icons.QUERY_STATS,
-                "暂无统计数据",
-                "先添加项目，再点击右上角「同步历史」采集 git 提交记录",
-            ),
-        )
 
     return widgets.surface(
         content=Column(
