@@ -434,13 +434,17 @@ def page_header(
     )
 
 
-def page_shell(*, header: ui.Control, body: ui.Control) -> Container:
-    """页面骨架：统一边距、统一底色、统一模块间距。"""
+def page_shell(*, header: ui.Control, body: ui.Control, spacing: int = T.SECTION_GAP) -> Container:
+    """页面骨架：统一边距、统一底色、统一模块间距。
+
+    ``spacing`` 只给"正文不跟页头分家"的页面调：版本管理页的页签条是页头的一部分，
+    它到标题的距离要比普通模块间距更紧（见 ``design.TAB_STRIP_GAP``）。
+    """
     return Container(
         expand=True,
         padding=T.PAGE_PADDING,
         bgcolor=T.SURFACE_COLOR,
-        content=Column(expand=True, spacing=T.SECTION_GAP, controls=[header, body]),
+        content=Column(expand=True, spacing=spacing, controls=[header, body]),
     )
 
 

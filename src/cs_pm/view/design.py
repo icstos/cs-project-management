@@ -33,10 +33,17 @@ from ui.core.tokens import accent_soft, accent_text
 from cs_pm.models.enums import Tone
 
 # =========================================================================== 布局
+# 竖向节奏是一条递降的梯：页面 24 > 模块 20 > 卡片间 16 > 页签 12 > 字段 12。
+# 外层永远比内层松，眼睛才能从"页 → 块 → 组 → 行"逐层切开；相邻两档差距 4px，
+# 既分得开又不致于让页面像被拉开。
+
 #: 页面边距：内容区与窗口边缘的呼吸空间（cs-ui 的 medium 档）
 PAGE_PADDING = SPACE["6"]
 #: 模块（页头 / 工具栏 / 内容块）之间的纵向间距
-SECTION_GAP = SPACE["6"]
+SECTION_GAP = SPACE["5"]
+#: 页签条与页头、正文之间的间距。页签是页头的一部分（它只换页头下面那一块），
+#: 因此比模块间距再紧一档；用 SECTION_GAP 会把标题和它自己的页签拉成两块。
+TAB_STRIP_GAP = SPACE["3"]
 #: 卡片内边距
 CARD_PADDING = SPACE["4"]
 #: 表单字段之间的间距

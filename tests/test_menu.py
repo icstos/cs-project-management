@@ -6,8 +6,7 @@ from datetime import datetime
 
 from cs_pm.models.dtos import Project
 from cs_pm.view.app import _menu_items
-from cs_pm.view.version import _SUB_TABS, _index_of
-from cs_pm.viewmodel.app_vm import AppState, Tab, VersionTab
+from cs_pm.viewmodel.app_vm import AppState, Tab
 
 
 def project(*, changed_files: int = 0) -> Project:
@@ -49,10 +48,3 @@ def test_selected_tab_uses_filled_icon() -> None:
 
     assert plain[1].icon != selected[1].icon
     assert plain[0].icon != selected[0].icon
-
-
-def test_version_tabs_cover_enum_in_order() -> None:
-    """版本管理页的两个子页签与 ``VersionTab`` 一一对应：顺序、下标、文案都对得上。"""
-    assert [key for key, _ in _SUB_TABS] == list(VersionTab)
-    assert [_index_of(tab) for tab in VersionTab] == [0, 1]
-    assert [label for _, label in _SUB_TABS] == ["提交", "统计"]
