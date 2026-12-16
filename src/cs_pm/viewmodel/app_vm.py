@@ -2,7 +2,7 @@
 
 全局状态只在这里维护一份（项目列表、加载态、git 可用性），再由
 :meth:`AppViewModel._publish` 下发给各页的视图模型；各页只上报意图，
-不各自去读一遍台账 —— 这样列表页的改动能立刻反映到提交页与打包页。
+项目一览不各自去读一遍台账 —— 这样项目一览的改动能立刻反映到版本管理页与打包页。
 """
 
 from __future__ import annotations
@@ -29,31 +29,43 @@ from cs_pm.viewmodel.settings_vm import SettingsViewModel
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["AppState", "AppViewModel", "Tab"]
+__all__ = ["AppState", "AppViewModel", "Tab", "VersionTab"]
 
 
 class Tab(StrEnum):
-    """左侧导航的五个页面。"""
+    """左侧导航的四个页面。
+
+    提交与统计同为「版本管理」页里的两个页签：它们看的都是同一批仓库的版本历史，
+    分开做成两级导航会让侧栏出现两条只差一次点击的入口。
+    """
 
     PROJECTS = "projects"
-    COMMIT = "commit"
-    REPORTS = "reports"
+    VERSION = "version"
     BUILD = "build"
     SETTINGS = "settings"
 
     @property
     def label(self) -> str:
         match self:
-            case Tab.COMMIT:
-                return "提交"
-            case Tab.REPORTS:
-                return "统计"
+            case Tab.VERSION:
+                return "版本管理"
             case Tab.BUILD:
                 return "打包"
             case Tab.SETTINGS:
                 return "设置"
             case _:
-                return "项目"
+                return "项目一览"
+
+
+class VersionTab(StrEnum):
+    """版本管理页内的两个子页签，顺序即标签栏顺序。"""
+
+    COMMIT = "commit"
+    REPORTS = "reports"
+
+    @property
+    def label(self) -> str:
+        return "提交" if self is VersionTab.COMMIT else "统计"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +73,7 @@ class AppState:
     """应用外壳的全部状态。"""
 
     tab: Tab = Tab.PROJECTS
+    version_tab: VersionTab = VersionTab.COMMIT
     projects: tuple[Project, ...] = ()
     loading: bool = True
     progress: str = ""
@@ -96,7 +109,9 @@ class AppViewModel(ViewModel[AppState]):
         self.reports_vm = ReportsViewModel(reports)
         self.build_vm = BuildViewModel(build)
         # 设置改完，打包页的计划与命令预览都得按新参数重算一遍
-        self.settings_vm = SettingsViewModel(settings, build, on_saved=self.build_vm.refresh_plan)
+        self.settings_vm = SettingsViewModel(
+            settings, build, on_saved=self.build_vm.refresh_plan
+        )
         self._refresh_task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------ 启动
@@ -155,8 +170,13 @@ class AppViewModel(ViewModel[AppState]):
             logger.debug("切换到页签：%s", tab.label)
             self.update(tab=tab)
 
+    def select_version_tab(self, tab: VersionTab) -> None:
+        """版本管理页内的子页签。两个子视图同时挂载，这里只换看哪一个。"""
+        if tab is not self.state.version_tab:
+            self.update(version_tab=tab)
+
     def open_new_project(self) -> None:
-        """Ctrl+N：回到项目页并打开新建表单。"""
+        """Ctrl+N：回到项目一览并打开新建表单。"""
         self.update(tab=Tab.PROJECTS)
         self.projects_vm.start_create()
 
@@ -168,12 +188,10 @@ class AppViewModel(ViewModel[AppState]):
                 case "1" | "NUMPAD1":
                     self.select_tab(Tab.PROJECTS)
                 case "2" | "NUMPAD2":
-                    self.select_tab(Tab.COMMIT)
+                    self.select_tab(Tab.VERSION)
                 case "3" | "NUMPAD3":
-                    self.select_tab(Tab.REPORTS)
-                case "4" | "NUMPAD4":
                     self.select_tab(Tab.BUILD)
-                case "5" | "NUMPAD5":
+                case "4" | "NUMPAD4":
                     self.select_tab(Tab.SETTINGS)
                 case "N":
                     self.open_new_project()

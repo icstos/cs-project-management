@@ -38,8 +38,6 @@ def test_sidebar_geometry_matches_cstos_contacts_column() -> None:
     assert T.SIDEBAR_SELECTED_BAR == 3  # cstos 选中竖条
 
 
-def test_tab_order_still_five_entries() -> None:
-    """改造不破坏导航：五个页签顺序与键保持不变。"""
-    assert [item.key for item in _menu_items(AppState())] == [
-        tab.value for tab in Tab
-    ]
+def test_tab_order_still_four_entries() -> None:
+    """改造不破坏导航：四个页签顺序与键保持不变。"""
+    assert [item.key for item in _menu_items(AppState())] == [tab.value for tab in Tab]

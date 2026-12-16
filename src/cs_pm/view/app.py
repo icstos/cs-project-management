@@ -35,25 +35,23 @@ from cs_pm.models.settings import APP_VERSION, SIDE_TITLE
 from cs_pm.view import design as T
 from cs_pm.view import widgets
 from cs_pm.view.build import BuildView
-from cs_pm.view.commit import CommitView
 from cs_pm.view.guard import guarded
 from cs_pm.view.projects import ProjectsView
-from cs_pm.view.reports import ReportsView
 from cs_pm.view.settings import SettingsView
+from cs_pm.view.version import VersionView
 from cs_pm.view.view_platform import FletPlatform, use_notices, use_shortcuts
 from cs_pm.viewmodel.app_vm import AppState, AppViewModel, Tab
 from cs_pm.viewmodel.formatting import format_relative
 
 #: 导航项与页签一一对应：图标、选中态图标、标签。
 _NAV_ITEMS: tuple[tuple[Tab, str, str, str], ...] = (
-    (Tab.PROJECTS, Icons.FOLDER_OUTLINED, Icons.FOLDER, "项目"),
-    (Tab.COMMIT, Icons.COMMIT_OUTLINED, Icons.COMMIT, "提交"),
-    (Tab.REPORTS, Icons.ANALYTICS_OUTLINED, Icons.ANALYTICS, "统计"),
+    (Tab.PROJECTS, Icons.HOME_OUTLINED, Icons.HOME, "项目一览"),
+    (Tab.VERSION, Icons.HISTORY_OUTLINED, Icons.HISTORY, "版本管理"),
     (Tab.BUILD, Icons.ROCKET_LAUNCH_OUTLINED, Icons.ROCKET_LAUNCH, "打包"),
     (Tab.SETTINGS, Icons.SETTINGS_OUTLINED, Icons.SETTINGS, "设置"),
 )
 
-_SHORTCUT_HINT = "Ctrl+1~5 切换 · Ctrl+N 新建 · F5 刷新"
+_SHORTCUT_HINT = "Ctrl+1~4 切换 · Ctrl+N 新建 · F5 刷新"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,15 +70,14 @@ def _menu_items(state: AppState) -> list[_NavItem]:
     抽成纯函数有两个好处：视图只负责装配，侧栏内容可脱离 Flet 会话直接测试；
     选中图标与待提交数徽标都只在这里决定，"侧栏显示什么"有单一出处。
 
-    徽标只给「提交」一项：它是唯一会随仓库状态增减的数字，其余页签给空徽标
-    只会让侧栏看起来像仪表盘，反而淹没真正需要关注的那个数。
+    徽标只给「版本管理」一项：它是唯一会随仓库状态增减的数字（待提交变更数，
+    提示用户该去哪里提交），其余页签给空徽标只会让侧栏看起来像仪表盘，
+    反而淹没真正需要关注的那个数。
     """
     items: list[_NavItem] = []
     for tab, icon, selected_icon, label in _NAV_ITEMS:
         badge = (
-            str(state.dirty_files)
-            if tab is Tab.COMMIT and state.dirty_files
-            else None
+            str(state.dirty_files) if tab is Tab.VERSION and state.dirty_files else None
         )
         items.append(
             _NavItem(
@@ -107,10 +104,8 @@ def AppShell(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
     ui.use_effect(lambda: page.run_task(vm.bootstrap), [])
 
     match state.tab:
-        case Tab.COMMIT:
-            current: ui.Control = CommitView(vm=vm.commit_vm, platform=platform)
-        case Tab.REPORTS:
-            current = ReportsView(vm=vm.reports_vm, platform=platform)
+        case Tab.VERSION:
+            current: ui.Control = VersionView(vm=vm, platform=platform)
         case Tab.BUILD:
             current = BuildView(vm=vm.build_vm, platform=platform)
         case Tab.SETTINGS:
@@ -242,7 +237,9 @@ def _sidebar(*, state: AppState, vm: AppViewModel, theme) -> ui.Control:
             spacing=0,
             controls=[
                 Container(
-                    padding=Padding.only(left=left, right=right, top=top, bottom=bottom),
+                    padding=Padding.only(
+                        left=left, right=right, top=top, bottom=bottom
+                    ),
                     content=T.text(
                         SIDE_TITLE,
                         level=T.TextLevel.BODY,
@@ -268,7 +265,9 @@ def _toggle_theme(theme) -> None:
 
 def _sidebar_footer(*, theme) -> Container:
     return Container(
-        padding=Padding.only(bottom=SPACE["3"], top=SPACE["2"], left=SPACE["2"], right=SPACE["2"]),
+        padding=Padding.only(
+            bottom=SPACE["3"], top=SPACE["2"], left=SPACE["2"], right=SPACE["2"]
+        ),
         content=Column(
             spacing=SPACE["1"],
             tight=True,

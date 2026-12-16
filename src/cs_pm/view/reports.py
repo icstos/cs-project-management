@@ -1,4 +1,7 @@
-"""统计页：按「概览 → 趋势 → 明细」三层递进，最后提供 CSV 导出。
+"""统计页签：按「概览 → 趋势 → 明细」三层递进，最后提供 CSV 导出。
+
+没有页头：标题与页签由 :mod:`cs_pm.view.version` 给出。导出与同步作用的是「这一栏
+看到的数」，所以跟在筛选同一个工具栏里，而不是挂在页头去指挥另一个页签。
 
 图表用 cs-ui 的 :class:`ui.BarChart`，配色随主题走，不在这里写死色值。
 """
@@ -50,40 +53,19 @@ def ReportsView(*, vm: ReportsViewModel, platform: FletPlatform) -> ui.Control:
     # 项目 / 时间范围一变就重新聚合
     ui.use_effect(lambda: page.run_task(vm.load), [state.project_id, state.days])
 
-    return widgets.page_shell(
-        header=widgets.page_header(
-            "提交统计",
-            "汇总各项目的提交量、代码行变化与每日趋势",
-            actions=[
-                widgets.outlined(
-                    "导出 CSV",
-                    icon=Icons.FILE_DOWNLOAD_OUTLINED,
-                    disabled=not state.can_export,
-                    on_click=lambda _: vm.request_export(),
-                ),
-                widgets.filled(
-                    "同步中…" if state.syncing else "同步历史",
-                    icon=Icons.CLOUD_SYNC,
-                    disabled=state.syncing or not state.projects,
-                    tooltip="从各仓库读取 git log 并写入本地统计库",
-                    on_click=lambda _: page.run_task(vm.sync_history),
-                ),
-            ],
-        ),
-        # 整页滚动：固定高度的图表 + 全量展开的明细表。
-        # 若把明细表设成 expand 并让它内部滚动，小窗口下表格只剩一两行，
-        # 反而是"能不能读完"的问题。
-        body=Column(
-            key="reports-body",
-            expand=True,
-            scroll=ScrollMode.AUTO,
-            spacing=T.SECTION_GAP,
-            controls=[
-                _toolbar(state, vm),
-                _metrics(state),
-                *_report_body(state, vm),
-            ],
-        ),
+    # 整页滚动：固定高度的图表 + 全量展开的明细表。
+    # 若把明细表设成 expand 并让它内部滚动，小窗口下表格只剩一两行，
+    # 反而是"能不能读完"的问题。
+    return Column(
+        key="reports-body",
+        expand=True,
+        scroll=ScrollMode.AUTO,
+        spacing=T.SECTION_GAP,
+        controls=[
+            _toolbar(state, vm, page),
+            _metrics(state),
+            *_report_body(state, vm),
+        ],
     )
 
 
@@ -101,14 +83,14 @@ def _report_body(state: ReportsState, vm: ReportsViewModel) -> list[ui.Control]:
             content=widgets.empty_state(
                 Icons.QUERY_STATS,
                 "暂无统计数据",
-                "先添加项目，再点右上角「同步历史」采集各仓库的 git 提交记录",
+                "先在「项目一览」添加项目，再点「同步历史」采集各仓库的 git 提交记录",
             ),
         )
     ]
 
 
 # --------------------------------------------------------------------------- 构件
-def _toolbar(state: ReportsState, vm: ReportsViewModel) -> ui.Control:
+def _toolbar(state: ReportsState, vm: ReportsViewModel, page: ui.Page) -> ui.Control:
     def pick_project(event) -> None:
         value = widgets.event_value(event)
         vm.set_project(None if value in (None, "all") else int(value))
@@ -125,7 +107,9 @@ def _toolbar(state: ReportsState, vm: ReportsViewModel) -> ui.Control:
                     Container(
                         width=240,
                         content=SelectBox(
-                            value=str(state.project_id) if state.project_id is not None else "all",
+                            value=str(state.project_id)
+                            if state.project_id is not None
+                            else "all",
                             options=[
                                 ui.SelectOption(key="all", text="全部项目"),
                                 *[
@@ -148,6 +132,19 @@ def _toolbar(state: ReportsState, vm: ReportsViewModel) -> ui.Control:
                         ]
                         if report and report.truncated
                         else []
+                    ),
+                    widgets.outlined(
+                        "导出 CSV",
+                        icon=Icons.FILE_DOWNLOAD_OUTLINED,
+                        disabled=not state.can_export,
+                        on_click=lambda _: vm.request_export(),
+                    ),
+                    widgets.filled(
+                        "同步中…" if state.syncing else "同步历史",
+                        icon=Icons.CLOUD_SYNC,
+                        disabled=state.syncing or not state.projects,
+                        tooltip="从各仓库读取 git log 并写入本地统计库",
+                        on_click=lambda _: page.run_task(vm.sync_history),
                     ),
                 ],
             ),
@@ -191,14 +188,23 @@ def _metrics(state: ReportsState) -> ui.Control:
             Tone.WARNING,
             Icons.FILE_PRESENT_OUTLINED,
         ),
-        ("活跃项目", format_count(totals.active_projects), Tone.NEUTRAL, Icons.FOLDER_OUTLINED),
+        (
+            "活跃项目",
+            format_count(totals.active_projects),
+            Tone.NEUTRAL,
+            Icons.FOLDER_OUTLINED,
+        ),
     )
     return ResponsiveRow(
         spacing=T.GRID_GUTTER,
         run_spacing=T.GRID_GUTTER,
         controls=[
             widgets.metric(
-                label, value, tone=tone, icon=icon, col={"xs": 6, "sm": 4, "md": 4, "lg": 2}
+                label,
+                value,
+                tone=tone,
+                icon=icon,
+                col={"xs": 6, "sm": 4, "md": 4, "lg": 2},
             )
             for label, value, tone, icon in cells
         ],

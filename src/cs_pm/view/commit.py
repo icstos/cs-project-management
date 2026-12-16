@@ -1,4 +1,8 @@
-"""提交页：两栏工作台，左栏选项目，右栏依次是仓库状态、结果、待提交清单与提交区。
+"""提交页签：两栏工作台，左栏选项目，右栏依次是仓库状态、结果、待提交清单与提交区。
+
+没有任何页头 —— 标题、页签与「版本管理」这一层语境由 :mod:`cs_pm.view.version` 给出，
+这里只交界内内容，避免嵌套出两个标题。探测动作跟着仓库状态走（在右栏面板右上），
+因为它重新取定的就是那个仓库的工作区。
 
 切换项目会重新探测工作区，因此清单就是按下提交时真正会提交的内容。
 """
@@ -61,39 +65,20 @@ def CommitView(*, vm: CommitViewModel, platform: FletPlatform) -> ui.Control:
     ui.use_effect(lambda: page.run_task(vm.load_preview), [state.selected_id])
 
     if not state.projects:
-        return widgets.page_shell(
-            header=widgets.page_header(
-                "提交与推送", "暂存全部变更、生成提交，并按需推送到远程仓库"
-            ),
-            body=widgets.empty_state(
-                Icons.INVENTORY_2_OUTLINED,
-                "还没有可提交的项目",
-                "请先在「项目」中添加本地 Git 仓库",
-            ),
+        return widgets.empty_state(
+            Icons.INVENTORY_2_OUTLINED,
+            "还没有可提交的项目",
+            "请先在「项目一览」添加本地 Git 仓库",
         )
 
-    return widgets.page_shell(
-        header=widgets.page_header(
-            "提交与推送",
-            "暂存全部变更、生成提交，并按需推送到远程仓库",
-            actions=[
-                widgets.outlined(
-                    "重新探测",
-                    icon=Icons.REFRESH,
-                    disabled=state.loading_preview or state.selected is None,
-                    on_click=lambda _: page.run_task(vm.load_preview),
-                ),
-            ],
-        ),
-        body=Row(
-            expand=True,
-            spacing=T.GRID_GUTTER,
-            vertical_alignment=CrossAxisAlignment.STRETCH,
-            controls=[
-                Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
-                Container(expand=True, content=_commit_pane(state, vm, page)),
-            ],
-        ),
+    return Row(
+        expand=True,
+        spacing=T.GRID_GUTTER,
+        vertical_alignment=CrossAxisAlignment.STRETCH,
+        controls=[
+            Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
+            Container(expand=True, content=_commit_pane(state, vm, page)),
+        ],
     )
 
 
@@ -158,7 +143,9 @@ def _project_tile(
         border_radius=T.RADIUS_MD,
         padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
         bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
-        border=Border.only(left=BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)),
+        border=Border.only(
+            left=BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)
+        ),
         ink=True,
         ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
         animate=T.animate(duration=T.DURATION_FAST),
@@ -180,7 +167,11 @@ def _project_tile(
                             overflow=TextOverflow.ELLIPSIS,
                         ),
                         *(
-                            [widgets.pill(f"{changed_files}", tone=Tone.WARNING, dense=True)]
+                            [
+                                widgets.pill(
+                                    f"{changed_files}", tone=Tone.WARNING, dense=True
+                                )
+                            ]
                             if changed_files
                             else []
                         ),
@@ -214,7 +205,7 @@ def _commit_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.C
         expand=True,
         spacing=T.GRID_GUTTER,
         controls=[
-            _repo_panel(state, selected),
+            _repo_panel(state, selected, vm, page),
             *([_notice_row(state)] if state.result else []),
             widgets.surface(
                 expand=True,
@@ -234,7 +225,8 @@ def _commit_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.C
                                 widgets.pill(f"{len(changes)} 个文件", dense=True),
                                 Container(expand=True),
                                 widgets.muted(
-                                    " · ".join(item.label for item in state.summaries), size=11
+                                    " · ".join(item.label for item in state.summaries),
+                                    size=11,
                                 ),
                             ],
                         ),
@@ -265,14 +257,20 @@ def _notice_row(state: CommitState) -> ui.Control:
     """最近一次提交 / 推送的结果。浮层只活 3 秒，失败原因得在界面上留一份。"""
     result = state.result
     assert result is not None  # 由调用方保证
-    icon = Icons.CHECK_CIRCLE_OUTLINE if result.tone is Tone.SUCCESS else Icons.ERROR_OUTLINE
+    icon = (
+        Icons.CHECK_CIRCLE_OUTLINE
+        if result.tone is Tone.SUCCESS
+        else Icons.ERROR_OUTLINE
+    )
     return widgets.surface(
         padding=SPACE["3"],
         content=widgets.hint_row(icon, result.detail, tone=result.tone),
     )
 
 
-def _repo_panel(state: CommitState, project: Project) -> ui.Control:
+def _repo_panel(
+    state: CommitState, project: Project, vm: CommitViewModel, page: ui.Page
+) -> ui.Control:
     status = state.preview
     branch = (status.branch if status else project.branch) or "—"
 
@@ -310,6 +308,14 @@ def _repo_panel(state: CommitState, project: Project) -> ui.Control:
                             f"{state.change_count} 个变更",
                             tone=Tone.WARNING if state.change_count else Tone.SUCCESS,
                             dense=True,
+                        ),
+                        # 探测读的是这个仓库的工作区，动作因此留在这个面板里，
+                        # 而不是回到页头去指挥别处的列表
+                        widgets.outlined(
+                            "重新探测",
+                            icon=Icons.REFRESH,
+                            disabled=state.loading_preview,
+                            on_click=lambda _: page.run_task(vm.load_preview),
                         ),
                     ],
                 ),
@@ -356,10 +362,16 @@ def _repo_panel(state: CommitState, project: Project) -> ui.Control:
                             if status and status.behind
                             else []
                         ),
-                        widgets.flag_pill("已配置远程", state.has_remote, bad_label="未配置远程"),
+                        widgets.flag_pill(
+                            "已配置远程", state.has_remote, bad_label="未配置远程"
+                        ),
                     ],
                 ),
-                *([widgets.inline_error(state.preview_error)] if state.preview_error else []),
+                *(
+                    [widgets.inline_error(state.preview_error)]
+                    if state.preview_error
+                    else []
+                ),
             ],
         )
     )
@@ -388,7 +400,9 @@ def _composer(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Cont
                         min_lines=3,
                         max_lines=8,
                         shift_enter=True,
-                        on_change=lambda e: vm.set_message(widgets.event_value(e) or ""),
+                        on_change=lambda e: vm.set_message(
+                            widgets.event_value(e) or ""
+                        ),
                         on_submit=lambda _: page.run_task(vm.submit),
                     ),
                 ),

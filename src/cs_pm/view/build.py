@@ -63,12 +63,13 @@ def BuildView(*, vm: BuildViewModel, platform: FletPlatform) -> ui.Control:
     if not state.projects:
         return widgets.page_shell(
             header=widgets.page_header(
-                "打包发布", "把项目文件夹里的 Flet 程序构建成 Windows 程序并输出到发布目录"
+                "打包发布",
+                "把项目文件夹里的 Flet 程序构建成 Windows 程序并输出到发布目录",
             ),
             body=widgets.empty_state(
                 Icons.ROCKET_LAUNCH_OUTLINED,
                 "还没有可打包的项目",
-                "请先在「项目」中添加本地 Flet 项目",
+                "请先在「项目一览」添加本地 Flet 项目",
             ),
         )
 
@@ -179,7 +180,9 @@ def _project_tile(
         border_radius=T.RADIUS_MD,
         padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
         bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
-        border=Border.only(left=ui.BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)),
+        border=Border.only(
+            left=ui.BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)
+        ),
         ink=not locked,
         ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
         opacity=1.0 if not locked or active else 0.55,
@@ -213,7 +216,9 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
     plan = state.plan
     if plan is None:
         return widgets.surface(
-            content=widgets.hint_row(Icons.TOUCH_APP, "请选择左侧的项目", tone=Tone.NEUTRAL)
+            content=widgets.hint_row(
+                Icons.TOUCH_APP, "请选择左侧的项目", tone=Tone.NEUTRAL
+            )
         )
 
     occupied = state.occupied
@@ -244,9 +249,13 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
         notes.append(widgets.path_row(Icons.HISTORY, "历史版本", str(plan.history_dir)))
     if state.archived:
         notes.append(
-            widgets.hint_row(Icons.CHECK_CIRCLE_OUTLINE, "上一次的产物已存档", tone=Tone.SUCCESS)
+            widgets.hint_row(
+                Icons.CHECK_CIRCLE_OUTLINE, "上一次的产物已存档", tone=Tone.SUCCESS
+            )
         )
-        notes.append(widgets.path_row(Icons.INVENTORY_2_OUTLINED, "已移入", state.archived))
+        notes.append(
+            widgets.path_row(Icons.INVENTORY_2_OUTLINED, "已移入", state.archived)
+        )
 
     return widgets.surface(
         content=Column(
@@ -282,7 +291,9 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
                     spacing=SPACE["1"],
                     tight=True,
                     controls=[
-                        widgets.path_row(Icons.DESCRIPTION_OUTLINED, "源目录", plan.source),
+                        widgets.path_row(
+                            Icons.DESCRIPTION_OUTLINED, "源目录", plan.source
+                        ),
                         widgets.path_row(
                             Icons.INVENTORY_2_OUTLINED,
                             "产物目录",
@@ -297,8 +308,12 @@ def _target_panel(state: BuildState, vm: BuildViewModel) -> ui.Control:
                     wrap=True,
                     run_spacing=SPACE["2"],
                     controls=[
-                        widgets.pill(f"目标 {plan.target}", icon=Icons.LAPTOP_WINDOWS, dense=True),
-                        widgets.pill(f"Python {plan.python_version}", icon=Icons.CODE, dense=True),
+                        widgets.pill(
+                            f"目标 {plan.target}", icon=Icons.LAPTOP_WINDOWS, dense=True
+                        ),
+                        widgets.pill(
+                            f"Python {plan.python_version}", icon=Icons.CODE, dense=True
+                        ),
                         widgets.pill(
                             f"artifact / product = {plan.project_name}",
                             icon=Icons.LABEL_OUTLINE,
@@ -378,7 +393,9 @@ def _clean_row(state: BuildState, vm: BuildViewModel) -> ui.Control:
 
 def _command_panel(state: BuildState) -> ui.Control:
     if not state.steps:
-        return widgets.surface(content=widgets.muted("选择项目后显示将要执行的命令", size=12))
+        return widgets.surface(
+            content=widgets.muted("选择项目后显示将要执行的命令", size=12)
+        )
 
     return widgets.surface(
         content=Column(
@@ -430,7 +447,9 @@ def _outcome_row(state: BuildState, vm: BuildViewModel, page: ui.Page) -> ui.Con
                 Container(
                     expand=True,
                     content=widgets.hint_row(
-                        Icons.CHECK_CIRCLE_OUTLINE if outcome.ok else Icons.ERROR_OUTLINE,
+                        Icons.CHECK_CIRCLE_OUTLINE
+                        if outcome.ok
+                        else Icons.ERROR_OUTLINE,
                         outcome.detail,
                         tone=Tone.SUCCESS if outcome.ok else Tone.DANGER,
                     ),
@@ -479,7 +498,11 @@ def _console_panel(state: BuildState) -> ui.Control:
                     ],
                 ),
                 *(
-                    [widgets.hint_row(Icons.PLAY_CIRCLE_OUTLINE, state.phase, tone=Tone.INFO)]
+                    [
+                        widgets.hint_row(
+                            Icons.PLAY_CIRCLE_OUTLINE, state.phase, tone=Tone.INFO
+                        )
+                    ]
                     if state.phase
                     else []
                 ),
@@ -499,7 +522,9 @@ def _console_panel(state: BuildState) -> ui.Control:
                                 selectable=True,
                                 font_family=T.MONO_FONTS[0],
                                 font_family_fallback=T.MONO_FONTS,
-                                color=T.CONSOLE_TEXT if state.console else T.CONSOLE_DIM,
+                                color=T.CONSOLE_TEXT
+                                if state.console
+                                else T.CONSOLE_DIM,
                                 style=ui.TextStyle(height=1.6),
                             )
                         ],

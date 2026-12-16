@@ -85,7 +85,9 @@ def SettingsView(*, vm: SettingsViewModel, platform: FletPlatform) -> ui.Control
     )
 
     if not state.loaded:
-        return widgets.page_shell(header=header, body=widgets.busy_block("正在读取设置…"))
+        return widgets.page_shell(
+            header=header, body=widgets.busy_block("正在读取设置…")
+        )
 
     return widgets.page_shell(
         header=header,
@@ -133,7 +135,9 @@ def _status_card(state: SettingsState, *, on_probe) -> ui.Control:
             widgets.pill(
                 label,
                 tone=Tone.INFO if tool.available else Tone.DANGER,
-                icon=Icons.CHECK_CIRCLE_OUTLINE if tool.available else Icons.ERROR_OUTLINE,
+                icon=Icons.CHECK_CIRCLE_OUTLINE
+                if tool.available
+                else Icons.ERROR_OUTLINE,
                 dense=True,
             )
         )
@@ -182,7 +186,12 @@ def _status_card(state: SettingsState, *, on_probe) -> ui.Control:
                         ),
                     ],
                 ),
-                Row(spacing=SPACE["2"], wrap=True, run_spacing=SPACE["2"], controls=pills),
+                Row(
+                    spacing=SPACE["2"],
+                    wrap=True,
+                    run_spacing=SPACE["2"],
+                    controls=pills,
+                ),
                 widgets.path_row(
                     Icons.INVENTORY_2_OUTLINED,
                     "产物示例",
@@ -216,7 +225,11 @@ def _group_card(group: str, state: SettingsState, vm: SettingsViewModel) -> ui.C
                         T.text(group, level=T.TextLevel.TITLE, weight=FontWeight.W_600),
                         Container(expand=True),
                         *(
-                            [widgets.pill(f"{changed} 项改动", tone=Tone.WARNING, dense=True)]
+                            [
+                                widgets.pill(
+                                    f"{changed} 项改动", tone=Tone.WARNING, dense=True
+                                )
+                            ]
                             if changed
                             else []
                         ),
@@ -228,7 +241,9 @@ def _group_card(group: str, state: SettingsState, vm: SettingsViewModel) -> ui.C
     )
 
 
-def _field(option: BuildOption, state: SettingsState, vm: SettingsViewModel) -> ui.Control:
+def _field(
+    option: BuildOption, state: SettingsState, vm: SettingsViewModel
+) -> ui.Control:
     """一个字段：按 ``kind`` 选控件，标签与说明交给 FormRow 对齐。"""
     value = state.values.get(option.key, "")
     hint = _hint(option)
@@ -247,7 +262,9 @@ def _field(option: BuildOption, state: SettingsState, vm: SettingsViewModel) -> 
                     controls=[
                         Switch(
                             value=value == "1",
-                            on_toggle=lambda enabled, key=option.key: vm.set_flag(key, enabled),
+                            on_toggle=lambda enabled, key=option.key: vm.set_flag(
+                                key, enabled
+                            ),
                             disabled=state.saving,
                         ).ui(),
                         widgets.muted("已启用" if value == "1" else "已关闭", size=11),
@@ -261,7 +278,10 @@ def _field(option: BuildOption, state: SettingsState, vm: SettingsViewModel) -> 
                 label_width=_LABEL_WIDTH,
                 control=SelectBox(
                     value=value or None,
-                    options=[ui.SelectOption(key=key, text=text) for key, text in option.choices],
+                    options=[
+                        ui.SelectOption(key=key, text=text)
+                        for key, text in option.choices
+                    ],
                     editable=False,
                     # None = 吃掉标签右边的全部宽度
                     width=None,
@@ -379,7 +399,7 @@ def _command_card(state: SettingsState) -> ui.Control:
         body = widgets.flat_panel(
             widgets.hint_row(
                 Icons.INFO_OUTLINE,
-                "在「项目」页添加一个项目后，这里会显示用当前参数推导出的命令",
+                "在「项目一览」添加一个项目后，这里会显示用当前参数推导出的命令",
                 tone=Tone.NEUTRAL,
             )
         )

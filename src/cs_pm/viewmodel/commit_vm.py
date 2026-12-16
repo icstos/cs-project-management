@@ -90,7 +90,9 @@ class CommitState:
             counts[change.kind] = counts.get(change.kind, 0) + 1
         return tuple(
             ChangeSummary(kind, count)
-            for kind, count in sorted(counts.items(), key=lambda item: item[1], reverse=True)
+            for kind, count in sorted(
+                counts.items(), key=lambda item: item[1], reverse=True
+            )
         )
 
     @property
@@ -124,7 +126,7 @@ class CommitViewModel(ViewModel[CommitState]):
         super().__init__(CommitState())
         self._service = service
         # 提交会改写台账里缓存的变更数，全局项目列表据此重新读取一次，
-        # 否则「项目」页与侧栏统计会一直停在提交前的数字上。
+        # 否则「项目一览」与侧栏统计会一直停在提交前的数字上。
         self._on_changed = on_changed
 
     # ------------------------------------------------------------------ 同步
@@ -207,16 +209,22 @@ class CommitViewModel(ViewModel[CommitState]):
         push = self.state.will_push
         self.update(committing=True, result=None)
         try:
-            outcome = await self._service.commit(project.id, self.state.message, push=push)
+            outcome = await self._service.commit(
+                project.id, self.state.message, push=push
+            )
         except (ValueError, RuntimeError) as exc:
-            logger.warning("提交失败（项目「%s」，push=%s）：%s", project.name, push, exc)
+            logger.warning(
+                "提交失败（项目「%s」，push=%s）：%s", project.name, push, exc
+            )
             detail = str(exc)
             self.update(committing=False, result=CommitResult(detail, Tone.DANGER))
             self.notify(detail, Tone.DANGER)
             return
 
         tone = Tone.SUCCESS if outcome.pushed or not push else Tone.WARNING
-        self.update(committing=False, message="", result=CommitResult(outcome.detail, tone))
+        self.update(
+            committing=False, message="", result=CommitResult(outcome.detail, tone)
+        )
         self.notify(outcome.detail, tone)
         await self.load_preview()
         if self._on_changed is not None:
