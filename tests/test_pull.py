@@ -310,6 +310,16 @@ def test_pull_hint_explains_every_brake() -> None:
     )
     assert tone is Tone.SUCCESS and "已经一致" in hint
 
+    # 已经一致时，工作区脏不脏都不影响结论：别让"未提交改动"抢了"无需拉取"的话
+    hint, tone = _pull_hint(
+        PullState(
+            status=GitStatus(changes=(Change("M ", "main.py"),)),
+            remotes=remotes,
+            comparison=comparison(ahead=0, behind=0, local_only=frozenset()),
+        )
+    )
+    assert tone is Tone.SUCCESS and "已经一致" in hint
+
     hint, tone = _pull_hint(
         PullState(remotes=remotes, comparison=comparison(remote_exists=False, ahead=0, behind=0))
     )

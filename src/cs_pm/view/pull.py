@@ -104,14 +104,14 @@ def PullView(*, vm: PullViewModel, active: bool) -> ui.Control:
         spacing=T.GRID_GUTTER,
         vertical_alignment=CrossAxisAlignment.STRETCH,
         controls=[
-            Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
+            Container(width=_PANE_WIDTH, content=_project_pane(state, vm)),
             Container(expand=True, content=_pull_pane(state, vm, page)),
         ],
     )
 
 
 # --------------------------------------------------------------------------- 左栏
-def _project_pane(state: PullState, vm: PullViewModel, page: ui.Page) -> ui.Control:
+def _project_pane(state: PullState, vm: PullViewModel) -> ui.Control:
     """左栏：选择项目，并标出"远程是否有比本地更新的版本"。
 
     数字来自 :meth:`PullState.behind_of`：选中项是刚探测出的实时值，其余是台账缓存 ——
@@ -138,7 +138,9 @@ def _project_pane(state: PullState, vm: PullViewModel, page: ui.Page) -> ui.Cont
                     if behind
                     else []
                 ),
-                on_click=lambda _, target=project: page.run_task(vm.choose, target),
+                # ``choose`` 是同步的：它只改选中项，真正的探测由上面的加载 effect 接续，
+                # 一处入口只抓一次。交给 ``run_task`` 会因为不是协程而直接报 TypeError。
+                on_click=lambda _, target=project: vm.choose(target),
             )
         )
     return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
@@ -604,6 +606,10 @@ def _pull_hint(state: PullState) -> tuple[str, Tone]:
             f"{comparison.remote} 上没有 {comparison.branch} 分支，没有可拉取的内容",
             Tone.WARNING,
         )
+    # 先回答"要不要拉"：已经一致时，工作区脏不脏都不影响结论，
+    # 把未提交改动摆在前头会让人以为拉不动是因为它。
+    if not comparison.behind and not comparison.diverged:
+        return (f"本地与 {comparison.remote_ref} 已经一致，无需拉取", Tone.SUCCESS)
     if state.status.changes:
         return (
             f"工作区还有 {len(state.status.changes)} 个未提交的改动，拉取可能被 git 拒绝",
@@ -615,9 +621,7 @@ def _pull_hint(state: PullState) -> tuple[str, Tone]:
             "拉取会生成一次合并提交",
             Tone.WARNING,
         )
-    if comparison.behind:
-        return (
-            f"远程有 {comparison.behind} 条新提交，将合并进本地 {comparison.branch}",
-            Tone.INFO,
-        )
-    return (f"本地与 {comparison.remote_ref} 已经一致，无需拉取", Tone.SUCCESS)
+    return (
+        f"远程有 {comparison.behind} 条新提交，将合并进本地 {comparison.branch}",
+        Tone.INFO,
+    )
