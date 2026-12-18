@@ -23,6 +23,9 @@ from cs_pm.models.dtos import (
     CommitOutcome,
     GitStatus,
     Project,
+    PullOutcome,
+    Remote,
+    RemoteComparison,
     TreeStats,
 )
 from cs_pm.models.enums import Permission
@@ -73,6 +76,23 @@ class GitPort(Protocol):
     async def history(self, repo_path: str, *, limit: int) -> list[Commit]: ...
 
     async def commit(self, repo_path: str, message: str, *, push: bool) -> CommitOutcome: ...
+
+    # ---------------------------------------------------------------- 远程与拉取
+    async def remotes_detail(self, repo_path: str) -> list[Remote]: ...
+
+    async def fetch(self, repo_path: str, remote: str) -> CommandResult: ...
+
+    async def compare(self, repo_path: str, *, branch: str, remote: str) -> RemoteComparison: ...
+
+    async def remote_add(self, repo_path: str, *, name: str, url: str) -> None: ...
+
+    async def remote_update(
+        self, repo_path: str, *, original: str, name: str, url: str
+    ) -> None: ...
+
+    async def remote_remove(self, repo_path: str, *, name: str) -> None: ...
+
+    async def pull(self, repo_path: str, *, remote: str, branch: str) -> PullOutcome: ...
 
 
 class PackagerPort(Protocol):

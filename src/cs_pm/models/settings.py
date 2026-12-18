@@ -43,6 +43,9 @@ class GitSettings:
 
     executable: str = "git"
     timeout: float = 60.0
+    #: 需要联网的 git 命令（``fetch`` / ``pull``）单独给一个更宽裕的上限：
+    #: 首次克隆级别的抓取在慢网络下远超 60s，但也不能无限等 —— 到点就报超时。
+    network_timeout: float = 180.0
     #: 批量探测仓库时的并发上限：既要并行提速，又不能一次拉起几十个子进程
     concurrency: int = 6
     #: 单个仓库最多采集多少条提交

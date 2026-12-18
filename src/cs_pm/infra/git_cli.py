@@ -3,14 +3,19 @@
 命令细节由注入的 ``CommandRunner`` 记录；这里在业务动作边界补一条人话日志。
 ``status --porcelain -b`` 一条命令拿全分支/上游/领先落后/变更；``git log`` 用
 ``%x1e`` / ``%x1f`` 分隔，提交说明含 ``|`` 也不会错乱。
+
+需要联网的两条命令（``fetch`` / ``pull``）单独走 :func:`_network_env`：关掉 git 的
+交互式密码提示。窗口程序没有可输入的终端，凭据缺失时必须**立刻失败**，由上层提示
+"先在终端里手动跑一次"，而不是让界面停在等待输入上。
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +28,9 @@ from cs_pm.models.dtos import (
     Commit,
     CommitOutcome,
     GitStatus,
+    PullOutcome,
+    Remote,
+    RemoteComparison,
     as_local_naive,
 )
 from cs_pm.models.settings import GitSettings
@@ -40,6 +48,13 @@ _MISMATCH_REASON = "上游分支名与本地分支名不一致，已按同名分
 _GIT_MISSING = "未找到 git 命令，请安装 Git 并确认已加入 PATH"
 _HISTORY_EMPTY = ("does not have any commits", "unknown revision")
 _MESSAGE_WIDTH = 60
+#: 对照卡里两侧各摆多少条提交。列表不再套滚动条，条数直接决定卡片高度 —— 6 条
+#: 既能看出历史是否对齐，又不会把拉取按钮挤出窗口。
+_COMPARE_LIMIT = 6
+#: 判定"这条提交只在某一侧"时最多扫多少个哈希：扫描量因此与仓库规模无关，
+#: 又保证最近这些提交一定能被正确归类。
+_ONLY_SCAN_LIMIT = 500
+_REMOTE_LINE = re.compile(r"^(?P<name>\S+)\s+(?P<url>.*?)\s+\((?P<kind>fetch|push)\)$")
 
 
 class GitError(RuntimeError):
@@ -58,17 +73,25 @@ class GitCli:
     def is_repo(path: str) -> bool:
         return is_git_repo(path)
 
-    async def run(self, cwd: str | None, *args: str) -> CommandResult:
+    async def run(
+        self,
+        cwd: str | None,
+        *args: str,
+        timeout: float | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> CommandResult:
         """执行 git 子命令；超时或找不到可执行文件时抛出 :class:`GitError`。
 
         命令本身的日志（argv、退出码、耗时、stdout/stderr）由 ``CommandRunner``
         负责，这里只把"跑不起来"的异常翻译成业务层认得的 :class:`GitError`。
+        ``timeout`` / ``env`` 只给联网命令用（见 :func:`_network_env`）。
         """
         try:
             return await self._runner.run(
                 (self._settings.executable, *args),
                 cwd=cwd,
-                timeout=self._settings.timeout,
+                timeout=timeout if timeout is not None else self._settings.timeout,
+                env=env,
             )
         except CommandNotFound as exc:
             raise GitError(_GIT_MISSING) from exc
@@ -167,6 +190,134 @@ class GitCli:
         """已配置的远程名（``git remote`` 按字母序返回，不是配置顺序）。"""
         result = await self.run(repo_path, "remote")
         return result.stdout.split() if result.ok else []
+
+    # ------------------------------------------------------------------ 远程详情
+    async def remotes_detail(self, repo_path: str) -> list[Remote]:
+        """已配置的远程及其地址（``git remote -v`` 同时给出拉取与推送地址）。"""
+        result = await self.run(repo_path, "remote", "-v")
+        return _parse_remote_v(result.stdout) if result.ok else []
+
+    async def fetch(self, repo_path: str, remote: str) -> CommandResult:
+        """抓取远程引用。只更新 ``refs/remotes/*``，不碰工作区与本地分支。"""
+        logger.info("抓取 %s 的远程 %s", repo_path, remote)
+        return await self.run(
+            repo_path,
+            "fetch",
+            "--prune",
+            remote,
+            timeout=self._settings.network_timeout,
+            env=_network_env(),
+        )
+
+    async def compare(self, repo_path: str, *, branch: str, remote: str) -> RemoteComparison:
+        """本地分支 ⟷ ``remote/branch``：领先/落后 + 两侧最近若干条提交。
+
+        假定调用方已经 :meth:`fetch` 过，所以 ``origin/main`` 是最新的；没有抓取也能跑，
+        结论只是"以本地缓存的远程引用为准"。
+        """
+        ref = f"{remote}/{branch}"
+        if not branch:
+            return RemoteComparison(remote=remote, error="当前处于游离 HEAD，没有可对照的分支")
+
+        exists = await self.run(
+            repo_path, "rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}"
+        )
+        if not exists.ok or not exists.stdout.strip():
+            logger.debug("对照 %s：远程没有 %s 分支", repo_path, ref)
+            return RemoteComparison(branch=branch, remote=remote, remote_ref=ref)
+
+        counts, local_log, remote_log, local_only, remote_only = await asyncio.gather(
+            self.run(repo_path, "rev-list", "--left-right", "--count", f"{branch}...{ref}"),
+            self.run(
+                repo_path,
+                "log",
+                "-n",
+                str(_COMPARE_LIMIT),
+                f"--pretty=format:{_LOG_FORMAT}",
+                "--no-color",
+                branch,
+            ),
+            self.run(
+                repo_path,
+                "log",
+                "-n",
+                str(_COMPARE_LIMIT),
+                f"--pretty=format:{_LOG_FORMAT}",
+                "--no-color",
+                ref,
+            ),
+            self.run(repo_path, "rev-list", f"--max-count={_ONLY_SCAN_LIMIT}", f"{ref}..{branch}"),
+            self.run(repo_path, "rev-list", f"--max-count={_ONLY_SCAN_LIMIT}", f"{branch}..{ref}"),
+        )
+        ahead, behind = _parse_counts(counts.stdout)
+        logger.debug(
+            "对照 %s：%s ⟷ %s，本地独有=%d 远程独有=%d",
+            repo_path,
+            branch,
+            ref,
+            ahead,
+            behind,
+        )
+        return RemoteComparison(
+            branch=branch,
+            remote=remote,
+            remote_ref=ref,
+            remote_exists=True,
+            ahead=ahead,
+            behind=behind,
+            local_commits=tuple(_parse_log(local_log.stdout)) if local_log.ok else (),
+            remote_commits=tuple(_parse_log(remote_log.stdout)) if remote_log.ok else (),
+            local_only=frozenset(local_only.stdout.split()),
+            remote_only=frozenset(remote_only.stdout.split()),
+            checked_at=datetime.now(),
+        )
+
+    # ------------------------------------------------------------------ 远程维护
+    async def remote_add(self, repo_path: str, *, name: str, url: str) -> None:
+        await self.require(repo_path, "remote", "add", name, url)
+        logger.info("新增远程 %s → %s（%s）", name, url, repo_path)
+
+    async def remote_update(self, repo_path: str, *, original: str, name: str, url: str) -> None:
+        """改名 + 改址。改名走 ``git remote rename`` —— 它会连上游跟踪配置一起改。"""
+        if name != original:
+            await self.require(repo_path, "remote", "rename", original, name)
+        await self.require(repo_path, "remote", "set-url", name, url)
+        logger.info("更新远程 %s → %s（原名 %s，%s）", name, url, original, repo_path)
+
+    async def remote_remove(self, repo_path: str, *, name: str) -> None:
+        await self.require(repo_path, "remote", "remove", name)
+        logger.info("删除远程 %s（%s）", name, repo_path)
+
+    # ------------------------------------------------------------------ 拉取
+    async def pull(self, repo_path: str, *, remote: str, branch: str) -> PullOutcome:
+        """把 ``remote/branch`` 拉进本地同名分支。
+
+        ``--no-rebase``：保持 git 的默认语义（能快进就快进、分叉则合并），不替用户
+        决定变基 —— 改写过历史的分支比一次合并提交更难解释。
+        """
+        if not branch:
+            raise GitError("当前处于游离 HEAD，没有可拉取的目标分支")
+
+        ref = f"{remote}/{branch}"
+        logger.info("拉取 %s：%s → %s", repo_path, ref, branch)
+        result = await self.run(
+            repo_path,
+            "pull",
+            "--no-rebase",
+            "--no-edit",
+            remote,
+            branch,
+            timeout=self._settings.network_timeout,
+            env=_network_env(),
+        )
+        ok, detail = _pull_summary(result, ref=ref, branch=branch)
+        level = logging.INFO if ok else logging.WARNING
+        logger.log(level, "拉取 %s → %s", repo_path, detail)
+        return PullOutcome(
+            ok=ok,
+            detail=detail,
+            status=await self.snapshot(repo_path) if ok else None,
+        )
 
     # ------------------------------------------------------------------ 提交
     async def commit(self, repo_path: str, message: str, *, push: bool = True) -> CommitOutcome:
@@ -289,6 +440,94 @@ def _one_line(text: str, *, width: int = _MESSAGE_WIDTH) -> str:
     return flat if len(flat) <= width else f"{flat[:width]}…"
 
 
+def _network_env() -> dict[str, str]:
+    """联网 git 命令的环境：关掉交互式凭据提示，其余照搬父进程。
+
+    ``GIT_TERMINAL_PROMPT=0`` 让 git 在需要输入密码时直接失败。配合已经接空的 stdin，
+    凭据缺失会变成一条可以展示的错误，而不是一个永不返回的子进程。
+    """
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
+def _parse_remote_v(output: str) -> list[Remote]:
+    """解析 ``git remote -v``。同一远程的 fetch / push 两行合并成一条。
+
+    地址里可能有空格（本地路径），所以不能按空白切分：先去掉行尾的
+    ``(fetch)`` / ``(push)``，剩下的从第一个空白处分名字与地址。
+    """
+    order: list[str] = []
+    urls: dict[str, dict[str, str]] = {}
+    for line in output.splitlines():
+        match = _REMOTE_LINE.match(line.strip())
+        if match is None:
+            continue
+        name = match.group("name")
+        if name not in urls:
+            urls[name] = {}
+            order.append(name)
+        urls[name][match.group("kind")] = match.group("url")
+
+    remotes: list[Remote] = []
+    for name in order:
+        fetch_url = urls[name].get("fetch", "")
+        push_url = urls[name].get("push", "")
+        remotes.append(
+            Remote(
+                name=name,
+                url=fetch_url,
+                push_url="" if push_url == fetch_url else push_url,
+            )
+        )
+    return remotes
+
+
+def _parse_counts(output: str) -> tuple[int, int]:
+    """``git rev-list --left-right --count`` 的输出是 "本地独有\\t远程独有"。"""
+    fields = output.split()
+    if len(fields) < 2:
+        return (0, 0)
+    try:
+        return (int(fields[0]), int(fields[1]))
+    except ValueError:
+        return (0, 0)
+
+
+def _pull_summary(result: CommandResult, *, ref: str, branch: str) -> tuple[bool, str]:
+    """把 ``git pull`` 的输出压成一句结论：拉到了什么、没拉到是因为什么。"""
+    if result.ok:
+        low = result.stdout.lower()
+        if "already up to date" in low:
+            return (True, f"{branch} 已是最新，没有需要拉取的内容")
+        if "fast-forward" in low:
+            return (True, f"已从 {ref} 快进拉取到 {branch}")
+        return (True, f"已从 {ref} 拉取并合并进 {branch}")
+
+    text = f"{result.stderr}\n{result.stdout}"
+    low = text.lower()
+    if "conflict" in low:
+        return (False, "拉取后产生冲突，请在仓库里解决冲突后再提交")
+    if "would be overwritten" in low or "commit or stash" in low or "local changes" in low:
+        return (False, "工作区还有未提交的改动，先提交（或暂存）再拉取")
+    if "couldn't find remote ref" in low or "not found" in low:
+        return (False, f"{ref} 不存在，先「重新探测」确认分支名")
+    if (
+        "authentication failed" in low
+        or "could not read username" in low
+        or "permission denied" in low
+        or "invalid credentials" in low
+    ):
+        return (False, _AUTH_REASON)
+    if "could not read from remote repository" in low or "not appear to be a git repo" in low:
+        return (False, _UNREACHABLE_REASON)
+    return (False, _tail_line(result))
+
+
+def _tail_line(result: CommandResult) -> str:
+    """认不出来的失败：退回输出的最后一行原文，总比“未知错误”有用。"""
+    tail = [line.strip() for line in result.message.splitlines() if line.strip()]
+    return tail[-1] if tail else "未知错误"
+
+
 def _is_empty_history(result: CommandResult) -> bool:
     """空仓库（还没有任何提交）不是错误。"""
     text = f"{result.stderr}\n{result.stdout}"
@@ -330,8 +569,7 @@ def _push_reason(result: CommandResult) -> str:
 
     if reason:
         return reason
-    tail = [line.strip() for line in result.message.splitlines() if line.strip()]
-    return tail[-1] if tail else "未知错误"
+    return _tail_line(result)
 
 
 def _push_summary(

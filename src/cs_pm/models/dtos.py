@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from cs_pm.models.enums import ChangeKind, Permission
+from cs_pm.models.enums import ChangeKind, CommitSide, Permission
 from cs_pm.models.settings import ARCHIVE_STAMP_FORMAT, ARCHIVE_SUFFIX_PREFIX, HISTORY_DIR_NAME
 
 __all__ = [
@@ -25,7 +25,11 @@ __all__ = [
     "CommitRow",
     "GitStatus",
     "Project",
+    "PullOutcome",
+    "PullSnapshot",
     "Readiness",
+    "Remote",
+    "RemoteComparison",
     "RemoveReport",
     "Report",
     "SyncOutcome",
@@ -192,9 +196,94 @@ class Report:
 
 # --------------------------------------------------------------------------- 操作结果
 @dataclass(frozen=True, slots=True)
+class Remote:
+    """一条远程仓库配置。``push_url`` 只在推送地址与抓取地址不同的时候才有值。"""
+
+    name: str
+    url: str = ""
+    push_url: str = ""
+
+    @property
+    def pushes_elsewhere(self) -> bool:
+        """推送地址与抓取地址不同（镜像或 fork 场景），界面需要把两个都摆出来。"""
+        return bool(self.push_url) and self.push_url != self.url
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteComparison:
+    """本地分支与某个远程分支的对照结果。
+
+    ``ahead`` / ``behind`` 取自 ``git rev-list --left-right --count``，语义固定：
+    ahead = 本地独有（待推送），behind = 远程独有（可拉取）。两边各带最近若干条
+    提交，``local_only`` / ``remote_only`` 只用于给这些提交打标签。
+
+    ``remote_exists`` 单独一个字段而不是"error 为空"：远程上没有同名分支是**正常
+    状态**（不是错误），界面据此把拉取按钮标成"该远程没有这个分支"。
+    """
+
+    branch: str = ""
+    remote: str = ""
+    remote_ref: str = ""
+    remote_exists: bool = False
+    ahead: int = 0
+    behind: int = 0
+    local_commits: tuple[Commit, ...] = ()
+    remote_commits: tuple[Commit, ...] = ()
+    local_only: frozenset[str] = frozenset()
+    remote_only: frozenset[str] = frozenset()
+    checked_at: datetime | None = None
+    error: str = ""
+
+    @property
+    def in_sync(self) -> bool:
+        return self.remote_exists and not self.ahead and not self.behind
+
+    @property
+    def can_fast_forward(self) -> bool:
+        """只有远程在前面时才可能快进；两边都有新提交属于分叉，合并会产生新提交。"""
+        return self.remote_exists and self.behind > 0 and self.ahead == 0
+
+    @property
+    def diverged(self) -> bool:
+        return bool(self.ahead and self.behind)
+
+    def side_of(self, commit_hash: str) -> CommitSide:
+        """这条提交属于哪一侧。两边都没有（理论上不会出现）也按共有处理。"""
+        if commit_hash in self.local_only:
+            return CommitSide.LOCAL
+        if commit_hash in self.remote_only:
+            return CommitSide.REMOTE
+        return CommitSide.BOTH
+
+
+@dataclass(frozen=True, slots=True)
+class PullSnapshot:
+    """拉取页一次探测的全貌：仓库状态 + 远程清单 + 选中的那条对照。
+
+    ``warning`` 是"数据可能过期"的说明（抓取失败时仍然给出上次抓到的对照，
+    比空白页有用，但必须说清它不是最新的）。
+    """
+
+    status: GitStatus = GitStatus()
+    remotes: tuple[Remote, ...] = ()
+    remote: str = ""
+    comparison: RemoteComparison | None = None
+    warning: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class CommitOutcome:
     committed: bool
     pushed: bool
+    detail: str
+    status: GitStatus | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PullOutcome:
+    """一次拉取的结果。``status`` 是拉取后重新探测的快照（失败时为 ``None``）。"""
+
+    ok: bool
     detail: str
     status: GitStatus | None = None
 

@@ -18,12 +18,14 @@ from cs_pm.models.enums import Tone
 from cs_pm.service.build_service import BuildService
 from cs_pm.service.commit_service import CommitService
 from cs_pm.service.project_service import ProjectService
+from cs_pm.service.pull_service import PullService
 from cs_pm.service.report_service import ReportService
 from cs_pm.service.settings_service import SettingsService
 from cs_pm.viewmodel.base import Shortcut, ViewModel
 from cs_pm.viewmodel.build_vm import BuildViewModel
 from cs_pm.viewmodel.commit_vm import CommitViewModel
 from cs_pm.viewmodel.projects_vm import ProjectsViewModel
+from cs_pm.viewmodel.pull_vm import PullViewModel
 from cs_pm.viewmodel.reports_vm import ReportsViewModel
 from cs_pm.viewmodel.settings_vm import SettingsViewModel
 
@@ -58,14 +60,25 @@ class Tab(StrEnum):
 
 
 class VersionTab(StrEnum):
-    """版本管理页内的两个子页签，顺序即标签栏顺序。"""
+    """版本管理页内的子页签，顺序即标签栏顺序。
 
+    拉取排在提交左侧：这三件事在时间上是"先拿别人的 → 再交自己的 → 最后看总数"，
+    标签栏的顺序与用户手上的顺序一致。
+    """
+
+    PULL = "pull"
     COMMIT = "commit"
     REPORTS = "reports"
 
     @property
     def label(self) -> str:
-        return "提交" if self is VersionTab.COMMIT else "统计"
+        match self:
+            case VersionTab.PULL:
+                return "拉取"
+            case VersionTab.COMMIT:
+                return "提交"
+            case _:
+                return "统计"
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +111,7 @@ class AppViewModel(ViewModel[AppState]):
         *,
         projects: ProjectService,
         commits: CommitService,
+        pulls: PullService,
         reports: ReportService,
         build: BuildService,
         settings: SettingsService,
@@ -105,13 +119,12 @@ class AppViewModel(ViewModel[AppState]):
         super().__init__(AppState())
         self._service = projects
         self.projects_vm = ProjectsViewModel(projects, on_changed=self.refresh)
+        self.pull_vm = PullViewModel(pulls, on_changed=self.refresh)
         self.commit_vm = CommitViewModel(commits, on_changed=self.refresh)
         self.reports_vm = ReportsViewModel(reports)
         self.build_vm = BuildViewModel(build)
         # 设置改完，打包页的计划与命令预览都得按新参数重算一遍
-        self.settings_vm = SettingsViewModel(
-            settings, build, on_saved=self.build_vm.refresh_plan
-        )
+        self.settings_vm = SettingsViewModel(settings, build, on_saved=self.build_vm.refresh_plan)
         self._refresh_task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------ 启动
@@ -159,6 +172,7 @@ class AppViewModel(ViewModel[AppState]):
         """把全局数据分发给各页的视图模型。"""
         state = self.state
         self.projects_vm.sync(projects=state.projects, busy=state.loading)
+        self.pull_vm.sync(projects=state.projects)
         self.commit_vm.sync(projects=state.projects)
         self.reports_vm.sync(projects=state.projects)
         self.build_vm.sync(projects=state.projects, busy=state.loading)

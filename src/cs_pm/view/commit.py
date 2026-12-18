@@ -13,22 +13,17 @@ import ui
 from ui import (
     SPACE,
     Alignment,
-    Border,
-    BorderSide,
-    Colors,
     Column,
     Container,
     CrossAxisAlignment,
     FontWeight,
     FormRow,
-    Icon,
     Icons,
     ListView,
     MainAxisAlignment,
     Padding,
     Row,
     Switch,
-    Tag,
     Text,
     TextField,
     TextOverflow,
@@ -84,107 +79,26 @@ def CommitView(*, vm: CommitViewModel, platform: FletPlatform) -> ui.Control:
 
 # --------------------------------------------------------------------------- 左栏
 def _project_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Control:
-    return widgets.surface(
-        expand=True,
-        padding=SPACE["3"],
-        content=Column(
-            expand=True,
-            spacing=SPACE["2"],
-            controls=[
-                Row(
-                    spacing=SPACE["2"],
-                    vertical_alignment=CrossAxisAlignment.CENTER,
-                    controls=[
-                        T.text(
-                            "选择项目",
-                            level=T.TextLevel.LABEL,
-                            weight=FontWeight.W_600,
-                            color=T.MUTED_TEXT,
-                        ),
-                        Container(expand=True),
-                        widgets.pill(str(len(state.projects)), dense=True),
-                    ],
+    """左栏：选择项目。词条由共享构件画，两页（提交 / 拉取）形状一致。"""
+    rows: list[ui.Control] = []
+    for project in state.projects:
+        # 选中项目取实时探测结果，其余只能用台账缓存值（见 changed_files_of）
+        changed = state.changed_files_of(project)
+        rows.append(
+            widgets.picker_row(
+                key=f"commit-project-{project.id}",
+                name=project.name,
+                meta=project.branch,
+                active=project.id == state.selected_id,
+                badges=(
+                    [widgets.pill(f"{changed}", tone=Tone.WARNING, dense=True)]
+                    if changed
+                    else []
                 ),
-                ListView(
-                    expand=True,
-                    spacing=SPACE["1"],
-                    controls=[
-                        _project_tile(
-                            project,
-                            active=project.id == state.selected_id,
-                            changed_files=state.changed_files_of(project),
-                            vm=vm,
-                            page=page,
-                        )
-                        for project in state.projects
-                    ],
-                ),
-            ],
-        ),
-    )
-
-
-def _project_tile(
-    project: Project,
-    *,
-    active: bool,
-    changed_files: int,
-    vm: CommitViewModel,
-    page: ui.Page,
-) -> Container:
-    """项目条目：选中态用主色浅底 + 左侧指示条，未选中悬停时浮出一层薄底。
-
-    ``changed_files`` 由视图模型给出（选中项目取实时探测结果），
-    不要退回 ``project.changed_files`` —— 那是台账缓存值，探测后不会变。
-    """
-    return Container(
-        key=f"commit-project-{project.id}",
-        on_click=lambda _: page.run_task(vm.choose, project),
-        border_radius=T.RADIUS_MD,
-        padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
-        bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
-        border=Border.only(
-            left=BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)
-        ),
-        ink=True,
-        ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
-        animate=T.animate(duration=T.DURATION_FAST),
-        content=Column(
-            spacing=SPACE["1"],
-            tight=True,
-            controls=[
-                Row(
-                    spacing=SPACE["2"],
-                    vertical_alignment=CrossAxisAlignment.CENTER,
-                    controls=[
-                        T.text(
-                            project.name,
-                            level=T.TextLevel.BODY,
-                            weight=FontWeight.W_600 if active else FontWeight.W_500,
-                            color=Colors.ON_PRIMARY_CONTAINER if active else None,
-                            expand=True,
-                            max_lines=1,
-                            overflow=TextOverflow.ELLIPSIS,
-                        ),
-                        *(
-                            [
-                                widgets.pill(
-                                    f"{changed_files}", tone=Tone.WARNING, dense=True
-                                )
-                            ]
-                            if changed_files
-                            else []
-                        ),
-                    ],
-                ),
-                T.text(
-                    project.branch or "—",
-                    level=T.TextLevel.CAPTION,
-                    color=Colors.ON_PRIMARY_CONTAINER if active else T.MUTED_TEXT,
-                ),
-            ],
-        ),
-    )
+                on_click=lambda _, target=project: page.run_task(vm.choose, target),
+            )
+        )
+    return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
 
 
 # --------------------------------------------------------------------------- 右栏
@@ -271,109 +185,44 @@ def _notice_row(state: CommitState) -> ui.Control:
 def _repo_panel(
     state: CommitState, project: Project, vm: CommitViewModel, page: ui.Page
 ) -> ui.Control:
+    """仓库摘要：身份、路径与分支状态共用共享构件，右端是本页的读数与探测入口。"""
     status = state.preview
-    branch = (status.branch if status else project.branch) or "—"
-
-    return widgets.surface(
-        content=Column(
-            spacing=SPACE["2"],
-            tight=True,
-            controls=[
-                Row(
-                    spacing=SPACE["2"],
-                    vertical_alignment=CrossAxisAlignment.CENTER,
-                    controls=[
-                        Container(
-                            width=28,
-                            height=28,
-                            border_radius=T.RADIUS_SM,
-                            bgcolor=T.tone_style(Tone.PRIMARY).container,
-                            alignment=Alignment.CENTER,
-                            content=Icon(
-                                Icons.FOLDER,
-                                size=16,
-                                color=T.tone_style(Tone.PRIMARY).accent,
-                            ),
-                        ),
-                        T.text(
-                            project.name,
-                            level=T.TextLevel.TITLE,
-                            weight=FontWeight.W_600,
-                        ),
-                        widgets.permission_pill(project.permission),
-                        Container(expand=True),
-                        ui.Loading(size_name="small")
-                        if state.loading_preview
-                        else widgets.pill(
-                            f"{state.change_count} 个变更",
-                            tone=Tone.WARNING if state.change_count else Tone.SUCCESS,
-                            dense=True,
-                        ),
-                        # 探测读的是这个仓库的工作区，动作因此留在这个面板里，
-                        # 而不是回到页头去指挥别处的列表
-                        widgets.outlined(
-                            "重新探测",
-                            icon=Icons.REFRESH,
-                            disabled=state.loading_preview,
-                            on_click=lambda _: page.run_task(vm.load_preview),
-                        ),
-                    ],
-                ),
-                widgets.muted(project.local_path, size=11),
-                Row(
-                    spacing=SPACE["2"],
-                    wrap=True,
-                    run_spacing=SPACE["2"],
-                    controls=[
-                        Tag(branch, role="primary", icon=Icons.ALT_ROUTE, dense=True),
-                        *(
-                            [
-                                Tag(
-                                    status.upstream,
-                                    role="neutral",
-                                    icon=Icons.CLOUD_DONE,
-                                    dense=True,
-                                )
-                            ]
-                            if status and status.upstream
-                            else []
-                        ),
-                        *(
-                            [
-                                widgets.pill(
-                                    f"领先 {status.ahead}",
-                                    tone=Tone.INFO,
-                                    icon=Icons.UPLOAD,
-                                    dense=True,
-                                )
-                            ]
-                            if status and status.ahead
-                            else []
-                        ),
-                        *(
-                            [
-                                widgets.pill(
-                                    f"落后 {status.behind}",
-                                    tone=Tone.WARNING,
-                                    icon=Icons.DOWNLOAD,
-                                    dense=True,
-                                )
-                            ]
-                            if status and status.behind
-                            else []
-                        ),
-                        widgets.flag_pill(
-                            "已配置远程", state.has_remote, bad_label="未配置远程"
-                        ),
-                    ],
-                ),
-                *(
-                    [widgets.inline_error(state.preview_error)]
-                    if state.preview_error
-                    else []
-                ),
-            ],
+    pills: list[ui.Control] = []
+    if status and status.ahead:
+        pills.append(
+            widgets.pill(f"领先 {status.ahead}", tone=Tone.INFO, icon=Icons.UPLOAD, dense=True)
         )
+    if status and status.behind:
+        pills.append(
+            widgets.pill(
+                f"落后 {status.behind}", tone=Tone.WARNING, icon=Icons.DOWNLOAD, dense=True
+            )
+        )
+
+    return widgets.repo_summary(
+        project,
+        branch=status.branch if status else project.branch,
+        upstream=status.upstream if status else "",
+        has_remote=state.has_remote,
+        pills=pills,
+        actions=[
+            ui.Loading(size_name="small")
+            if state.loading_preview
+            else widgets.pill(
+                f"{state.change_count} 个变更",
+                tone=Tone.WARNING if state.change_count else Tone.SUCCESS,
+                dense=True,
+            ),
+            # 探测读的是这个仓库的工作区，动作因此留在这个面板里，
+            # 而不是回到页头去指挥别处的列表
+            widgets.outlined(
+                "重新探测",
+                icon=Icons.REFRESH,
+                disabled=state.loading_preview,
+                on_click=lambda _: page.run_task(vm.load_preview),
+            ),
+        ],
+        error=state.preview_error or "",
     )
 
 

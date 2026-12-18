@@ -8,11 +8,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import ui
 from ui import (
     SPACE,
     Alignment,
     Border,
+    BorderSide,
     Button,
     ButtonStyle,
     Colors,
@@ -25,6 +28,7 @@ from ui import (
     Icon,
     IconButton,
     Icons,
+    ListView,
     MainAxisAlignment,
     Message,
     MetricCard,
@@ -40,6 +44,7 @@ from ui import (
     VerticalDivider,
 )
 
+from cs_pm.models.dtos import Project
 from cs_pm.models.enums import Permission, Tone
 from cs_pm.view import design as T
 
@@ -65,7 +70,10 @@ __all__ = [
     "page_shell",
     "path_row",
     "permission_pill",
+    "picker_pane",
+    "picker_row",
     "pill",
+    "repo_summary",
     "skeleton_block",
     "skeleton_card",
     "surface",
@@ -403,6 +411,156 @@ def permission_pill(permission: Permission) -> Tag:
         tone=Tone.INFO if public else Tone.NEUTRAL,
         icon=Icons.PUBLIC if public else Icons.LOCK,
         dense=True,
+    )
+
+
+# --------------------------------------------------------------------------- 左栏选择器
+def picker_pane(*, title: str, count: int, rows: list[ui.Control]) -> Container:
+    """左栏「选一个对象」：标题 + 计数 + 可滚动列表。
+
+    提交与拉取两页选的是同一批项目，形状也必须一样 —— 换页签时左栏不该跳一下。
+    """
+    return surface(
+        expand=True,
+        padding=SPACE["3"],
+        content=Column(
+            expand=True,
+            spacing=SPACE["2"],
+            controls=[
+                Row(
+                    spacing=SPACE["2"],
+                    vertical_alignment=CrossAxisAlignment.CENTER,
+                    controls=[
+                        T.text(
+                            title,
+                            level=T.TextLevel.LABEL,
+                            weight=FontWeight.W_600,
+                            color=T.MUTED_TEXT,
+                        ),
+                        Container(expand=True),
+                        pill(str(count), dense=True),
+                    ],
+                ),
+                ListView(expand=True, spacing=SPACE["1"], controls=rows),
+            ],
+        ),
+    )
+
+
+def picker_row(
+    *,
+    name: str,
+    meta: str,
+    active: bool,
+    badges: Sequence[ui.Control] = (),
+    on_click,
+    key: str | None = None,
+) -> Container:
+    """列表里的一行：名字 + 可选角标 + 次行说明；选中淡底 + 左侧强调竖条。"""
+    return Container(
+        key=key,
+        on_click=on_click,
+        border_radius=T.RADIUS_MD,
+        padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
+        bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
+        border=Border.only(left=BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)),
+        ink=True,
+        ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
+        animate=T.animate(duration=T.DURATION_FAST),
+        content=Column(
+            spacing=SPACE["1"],
+            tight=True,
+            controls=[
+                Row(
+                    spacing=SPACE["2"],
+                    vertical_alignment=CrossAxisAlignment.CENTER,
+                    controls=[
+                        T.text(
+                            name,
+                            level=T.TextLevel.BODY,
+                            weight=FontWeight.W_600 if active else FontWeight.W_500,
+                            color=Colors.ON_PRIMARY_CONTAINER if active else None,
+                            expand=True,
+                            max_lines=1,
+                            overflow=TextOverflow.ELLIPSIS,
+                        ),
+                        *badges,
+                    ],
+                ),
+                T.text(
+                    meta or "—",
+                    level=T.TextLevel.CAPTION,
+                    color=Colors.ON_PRIMARY_CONTAINER if active else T.MUTED_TEXT,
+                ),
+            ],
+        ),
+    )
+
+
+# --------------------------------------------------------------------------- 仓库摘要
+def repo_summary(
+    project: Project,
+    *,
+    branch: str,
+    has_remote: bool,
+    upstream: str = "",
+    pills: Sequence[ui.Control] = (),
+    actions: Sequence[ui.Control] = (),
+    error: str = "",
+) -> Container:
+    """仓库摘要卡：项目身份 + 路径 + 一串状态角标，右端留给读数与动作。
+
+    提交页与拉取页共用同一张脸：同一个仓库在两个页签里必须是同一种读法，
+    否则用户得重新认一遍图标和颜色。
+    """
+    return surface(
+        content=Column(
+            spacing=SPACE["2"],
+            tight=True,
+            controls=[
+                Row(
+                    spacing=SPACE["2"],
+                    vertical_alignment=CrossAxisAlignment.CENTER,
+                    controls=[
+                        Container(
+                            width=28,
+                            height=28,
+                            border_radius=T.RADIUS_SM,
+                            bgcolor=T.tone_style(Tone.PRIMARY).container,
+                            alignment=Alignment.CENTER,
+                            content=Icon(
+                                Icons.FOLDER,
+                                size=16,
+                                color=T.tone_style(Tone.PRIMARY).accent,
+                            ),
+                        ),
+                        T.text(project.name, level=T.TextLevel.TITLE, weight=FontWeight.W_600),
+                        permission_pill(project.permission),
+                        Container(expand=True),
+                        *actions,
+                    ],
+                ),
+                muted(project.local_path, size=11),
+                Row(
+                    spacing=SPACE["2"],
+                    wrap=True,
+                    run_spacing=SPACE["2"],
+                    controls=[
+                        Tag(branch or "—", role="primary", icon=Icons.ALT_ROUTE, dense=True),
+                        *(
+                            [Tag(upstream, role="neutral", icon=Icons.CLOUD_DONE, dense=True)]
+                            if upstream
+                            else []
+                        ),
+                        *pills,
+                        # 只在"没有远程"时占一个角标：配好远程是常态，
+                        # 每一行都写一遍只会把真正要看的状态埋掉
+                        *([] if has_remote else [flag_pill("已配置远程", False)]),
+                    ],
+                ),
+                *([inline_error(error)] if error else []),
+            ],
+        )
     )
 
 

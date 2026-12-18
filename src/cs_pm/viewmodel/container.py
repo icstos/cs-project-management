@@ -36,6 +36,7 @@ from cs_pm.models.settings import (
 from cs_pm.service.build_service import BuildService
 from cs_pm.service.commit_service import CommitService
 from cs_pm.service.project_service import ProjectService
+from cs_pm.service.pull_service import PullService
 from cs_pm.service.report_service import ReportService
 from cs_pm.service.settings_service import SettingsService
 from cs_pm.viewmodel.app_vm import AppViewModel
@@ -45,10 +46,11 @@ __all__ = ["Application", "Services", "build_application"]
 
 @dataclass(frozen=True, slots=True)
 class Services:
-    """服务层的五个入口，界面只需认识它们。"""
+    """服务层的入口，界面只需认识它们。"""
 
     projects: ProjectService
     commits: CommitService
+    pulls: PullService
     reports: ReportService
     build: BuildService
     settings: SettingsService
@@ -91,6 +93,7 @@ class Application:
         return AppViewModel(
             projects=self.services.projects,
             commits=self.services.commits,
+            pulls=self.services.pulls,
             reports=self.services.reports,
             build=self.services.build,
             settings=self.services.settings,
@@ -134,6 +137,7 @@ def build_application() -> Application:
             concurrency=git_settings.concurrency,
         ),
         commits=CommitService(projects=project_store, git=git, shell=shell),
+        pulls=PullService(projects=project_store, git=git, shell=shell),
         reports=ReportService(
             projects=project_store,
             commits=commit_store,

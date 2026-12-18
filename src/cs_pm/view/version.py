@@ -20,12 +20,14 @@ from cs_pm.view import design as T
 from cs_pm.view import widgets
 from cs_pm.view.commit import CommitView
 from cs_pm.view.guard import guarded
+from cs_pm.view.pull import PullView
 from cs_pm.view.reports import ReportsView
 from cs_pm.view.view_platform import FletPlatform
 from cs_pm.viewmodel.app_vm import AppViewModel, VersionTab
 
 #: 子页签：顺序即标签栏顺序，也是 ``VersionTab`` 的下标依据。
 _SUB_TABS: tuple[tuple[VersionTab, str], ...] = (
+    (VersionTab.PULL, VersionTab.PULL.label),
     (VersionTab.COMMIT, VersionTab.COMMIT.label),
     (VersionTab.REPORTS, VersionTab.REPORTS.label),
 )
@@ -78,6 +80,11 @@ def VersionView(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
                     ui.TabBarView(
                         expand=True,
                         controls=[
+                            # active 让「拉取」只在它真的被打开时联网探测
+                            PullView(
+                                vm=vm.pull_vm,
+                                active=state.version_tab is VersionTab.PULL,
+                            ),
                             CommitView(vm=vm.commit_vm, platform=platform),
                             ReportsView(vm=vm.reports_vm, platform=platform),
                         ],

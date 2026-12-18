@@ -17,10 +17,13 @@ from cs_pm.viewmodel.app_vm import VersionTab
 
 
 def test_tabs_cover_enum_in_order() -> None:
-    """两个子页签与 ``VersionTab`` 一一对应：顺序、下标、文案都对得上。"""
+    """子页签与 ``VersionTab`` 一一对应：顺序、下标、文案都对得上。
+
+    「拉取」排在「提交」左侧，顺序本身就是一条约定（见 ``VersionTab`` 的说明）。
+    """
     assert [key for key, _ in _SUB_TABS] == list(VersionTab)
-    assert [_index_of(tab) for tab in VersionTab] == [0, 1]
-    assert [label for _, label in _SUB_TABS] == ["提交", "统计"]
+    assert [_index_of(tab) for tab in VersionTab] == [0, 1, 2]
+    assert [label for _, label in _SUB_TABS] == ["拉取", "提交", "统计"]
 
 
 def test_tab_bar_hugs_content_edge_with_single_divider() -> None:

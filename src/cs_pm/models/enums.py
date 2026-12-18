@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-__all__ = ["ChangeKind", "Permission", "Tone"]
+__all__ = ["ChangeKind", "CommitSide", "Permission", "Tone"]
 
 
 class Permission(StrEnum):
@@ -80,6 +80,28 @@ class ChangeKind(StrEnum):
                 return "T"
             case _:
                 return "M"
+
+
+class CommitSide(StrEnum):
+    """一条提交相对「本地 ⟷ 远程」的位置。
+
+    只描述事实（这条提交在哪一侧存在），不带任何颜色或排序倾向：
+    视图据此决定要不要标"仅本地 / 仅远程"，视图模型据此判断能否快进。
+    """
+
+    LOCAL = "local"
+    REMOTE = "remote"
+    BOTH = "both"
+
+    @property
+    def label(self) -> str:
+        match self:
+            case CommitSide.LOCAL:
+                return "仅本地"
+            case CommitSide.REMOTE:
+                return "仅远程"
+            case _:
+                return "共有"
 
 
 class Tone(StrEnum):

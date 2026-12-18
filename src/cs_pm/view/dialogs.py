@@ -22,17 +22,20 @@ from ui import (
     TextField,
 )
 
-from cs_pm.models.dtos import Project
+from cs_pm.models.dtos import Project, Remote
 from cs_pm.models.enums import Permission, Tone
 from cs_pm.view import design as T
 from cs_pm.view import widgets
 from cs_pm.viewmodel.build_vm import ArchiveFailure
 from cs_pm.viewmodel.projects_vm import ProjectDraft
+from cs_pm.viewmodel.pull_vm import RemoteDraft
 
 __all__ = [
     "archive_failed_dialog",
     "delete_project_dialog",
     "project_form_dialog",
+    "remote_delete_dialog",
+    "remote_form_dialog",
 ]
 
 _PERMISSION_HINT = "公开项目会在报表中标注为可共享；私有项目仅本机可见。"
@@ -229,6 +232,105 @@ def delete_project_dialog(
     )
 
 
+# --------------------------------------------------------------------------- 远程
+_REMOTE_URL_HINT = "支持 https://、git@host:group/repo.git、file:// 与本地路径"
+
+
+def remote_form_dialog(
+    *,
+    draft: RemoteDraft,
+    on_name,
+    on_url,
+    on_cancel,
+    on_save,
+) -> ui.AlertDialog:
+    """新增 / 编辑远程。校验规则来自服务层的纯函数，输入过程中就能看到结论。"""
+    can_save = draft.can_save
+    # 空的输入框先别报错：用户还没开始填，标红只会像是"一打开就错了"
+    name_issue = draft.name_issue if draft.name.strip() else None
+    url_issue = draft.url_issue if draft.url.strip() else None
+
+    return ui.AlertDialog(
+        modal=True,
+        title=_dialog_title(
+            Icons.EDIT_OUTLINED if draft.is_edit else Icons.ADD_LINK,
+            "编辑远程" if draft.is_edit else "添加远程",
+            "远程名是 git 里引用它的名字，改名会连同上游跟踪一起改",
+        ),
+        content=Column(
+            width=T.DIALOG_WIDTH,
+            tight=True,
+            spacing=T.FIELD_GAP,
+            controls=[
+                FormRow(
+                    label="远程名称",
+                    required=True,
+                    control=TextField(
+                        key="remote-name",
+                        value=draft.name,
+                        autofocus=True,
+                        dense=True,
+                        hint_text="例如：origin",
+                        on_change=lambda e: on_name(widgets.event_value(e) or ""),
+                        on_submit=lambda _: on_save() if can_save else None,
+                    ),
+                ),
+                *([widgets.inline_error(name_issue)] if name_issue else []),
+                FormRow(
+                    label="远程地址",
+                    required=True,
+                    control=TextField(
+                        key="remote-url",
+                        value=draft.url,
+                        dense=True,
+                        prefix_icon=Icons.LINK,
+                        hint_text="https://github.com/owner/repo.git",
+                        on_change=lambda e: on_url(widgets.event_value(e) or ""),
+                        on_submit=lambda _: on_save() if can_save else None,
+                    ),
+                    hint=widgets.hint_row(Icons.INFO_OUTLINE, _REMOTE_URL_HINT),
+                ),
+                *([widgets.inline_error(url_issue)] if url_issue else []),
+                *([widgets.inline_error(draft.error)] if draft.error else []),
+            ],
+        ),
+        actions=[
+            widgets.text_btn("取消", on_click=on_cancel, disabled=draft.saving),
+            widgets.filled(
+                "保存中…" if draft.saving else "保存",
+                icon=Icons.SAVE,
+                on_click=lambda _: on_save(),
+                disabled=not can_save,
+            ),
+        ],
+    )
+
+
+def remote_delete_dialog(*, remote: Remote, on_confirm, on_cancel) -> ui.AlertDialog:
+    """删除远程：说清"删的是什么、不删什么"，避免用户以为会删掉代码。"""
+    return widgets.confirm_dialog(
+        title_text="删除远程",
+        message=f"确定要删除远程「{remote.name}」吗？",
+        confirm_label="删除",
+        on_confirm=on_confirm,
+        on_cancel=on_cancel,
+        extra=widgets.flat_panel(
+            Column(
+                spacing=SPACE["1"],
+                tight=True,
+                controls=[
+                    widgets.muted(remote.url, size=11, max_lines=2),
+                    widgets.muted(
+                        "只删掉 .git/config 里的这条远程配置：本地提交、工作区文件与"
+                        "远程仓库本身都不受影响。",
+                        max_lines=2,
+                    ),
+                ],
+            )
+        ),
+    )
+
+
 # --------------------------------------------------------------------------- 打包
 def archive_failed_dialog(
     *,
@@ -279,4 +381,3 @@ def archive_failed_dialog(
             widgets.filled("重试", icon=Icons.RESTART_ALT, on_click=on_retry),
         ],
     )
-
