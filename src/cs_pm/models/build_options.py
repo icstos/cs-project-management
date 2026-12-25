@@ -22,6 +22,7 @@ __all__ = [
     "apply_values",
     "clean_values",
     "groups_of",
+    "options_of",
     "values_of",
 ]
 

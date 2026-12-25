@@ -162,11 +162,11 @@ class CommitViewModel(ViewModel[CommitState]):
         project = next((p for p in self.state.projects if p.id == project_id), None)
         return bool(project and project.has_remote)
 
-    async def choose(self, project: Project) -> None:
+    def choose(self, project: Project) -> None:
+        """换项目：只改选中项。探测由视图的加载 effect 接续，一处入口只探测一次。"""
         if project.id == self.state.selected_id:
             return
         self._select(project.id)
-        await self.load_preview()
 
     def toggle_push(self, value: bool) -> None:
         self.update(push=value, push_touched=True)

@@ -8,9 +8,10 @@ version = "1.0.0"
 description = "CS 项目管理桌面应用：本地 Git 项目的台账、提交与统计"
 requires-python = ">=3.12"
 # UI 只依赖本地的 cs-ui（`import ui`）：flet / flet-charts 由它带入，本工程不直接引用。
-# 版本约束与 cs-ui 当前发布版本保持一致，打包时由它负责解析传递依赖。
+# 上界与 cs-ui 的 FLET_SERIES 对齐（cs-ui 版本号自 1.1.4 起与 flet 基线对齐）：
+# 同系列内允许补丁版自动前进，跨次版本必须回来重新验证。
 dependencies = [
-    "cs-ui>=0.3.1",
+    "cs-ui>=1.2.0,<1.3.0",
     "sqlmodel>=0.0.39",
 ]
 

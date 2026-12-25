@@ -27,6 +27,7 @@ from ui import (
     TextField,
     TextOverflow,
 )
+from ui.core.events import truthy
 
 from cs_pm.models.dtos import Project
 from cs_pm.models.enums import Tone
@@ -62,10 +63,11 @@ def ProjectsView(
     # 悬停中的卡片 id —— 纯展示状态，用来把投影从"静止"抬到"悬停"
     hovered, set_hovered = ui.use_state(None)
 
-    # 路径一变就核验一次：手输、粘贴、浏览选目录、打开编辑对话框都汇到这里。
-    # 核验本身在线程池里跑（断开的网络盘会让 exists() 阻塞数秒）。
     current_path = state.draft.local_path if state.draft is not None else ""
-    ui.use_effect(lambda: page.run_task(vm.verify_path, current_path), [current_path])
+    # 路径一变就核验一次：手输、粘贴、浏览选目录、打开编辑对话框都汇到这里。
+    # 核验本身在线程池里跑（断开的网络盘会让 exists() 阻塞数秒）；async setup 由
+    # flet 1.2 的 effect 任务托管，路径再变或组件卸载时上一条会被取消。
+    ui.use_effect(lambda: vm.verify_path(current_path), [current_path])
 
     ui.use_dialog(
         project_form_dialog(
@@ -174,21 +176,18 @@ def _toolbar(*, state, vm: ProjectsViewModel) -> ui.Control:
                         else f"共 {len(projects)} 个项目",
                         size=11,
                     ),
-                    Container(
+                    SelectBox(
+                        value=state.sort_key.value,
+                        options=[
+                            ui.SelectOption(key=item.value, text=item.label)
+                            for item in SortKey
+                        ],
+                        editable=False,
                         width=156,
-                        content=SelectBox(
-                            value=state.sort_key.value,
-                            options=[
-                                ui.SelectOption(key=item.value, text=item.label)
-                                for item in SortKey
-                            ],
-                            editable=False,
-                            width=156,
-                            on_change=lambda e: vm.set_sort(
-                                SortKey(widgets.event_value(e) or state.sort_key.value)
-                            ),
-                        ).ui(),
-                    ),
+                        on_change=lambda e: vm.set_sort(
+                            SortKey(widgets.event_value(e) or state.sort_key.value)
+                        ),
+                    ).ui(),
                 ],
             ),
             Row(
@@ -269,7 +268,7 @@ def _project_card(
     refreshing = vm.state.busy_project == project.id
 
     def handle_hover(event) -> None:
-        entering = str(widgets.event_value(event)).lower() == "true"
+        entering = truthy(widgets.event_value(event))
         on_hover(project, entering)
 
     return widgets.surface(

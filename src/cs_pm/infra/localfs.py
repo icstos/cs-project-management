@@ -19,9 +19,6 @@ from cs_pm.models.dtos import ArchiveReport, Blocker, RemoveReport, TreeStats
 
 logger = logging.getLogger(__name__)
 
-#: Windows 上表示"文件正被占用/没有权限"的错误码：拒绝访问、共享冲突、区域被锁
-_LOCKED_WINERROR = frozenset({5, 32, 33})
-
 
 class LocalFileSystem:
     """本机文件系统实现（:class:`~cs_pm.infra.ports.FileSystemPort`）。"""
@@ -77,7 +74,7 @@ def remove_tree(root: str | Path) -> RemoveReport:
         if path in seen:  # 一个目录失败会连带上报多次，去重
             return
         seen.add(path)
-        blockers.append(Blocker(path=path, reason=_reason(exc), locked=_is_locked(exc)))
+        blockers.append(Blocker(path=path, reason=_reason(exc)))
         logger.debug("删除失败 %s：%s", path, exc)
 
     def on_error(func, path: str, exc: BaseException) -> None:
@@ -112,7 +109,7 @@ def remove_tree(root: str | Path) -> RemoveReport:
             len(blockers),
             blockers[0].path if blockers else "未知",
         )
-    return RemoveReport(ok=ok, removed=removed, total=before, blockers=tuple(blockers))
+    return RemoveReport(ok=ok, blockers=tuple(blockers))
 
 
 def archive_tree(source: str | Path, target: str | Path) -> ArchiveReport:
@@ -161,14 +158,6 @@ def _make_writable(path: str) -> bool:
         return True
     except OSError:
         return False
-
-
-def _is_locked(exc: BaseException) -> bool:
-    """是否属于"文件被占用"（而不是单纯的权限不足）。"""
-    winerror = getattr(exc, "winerror", None)
-    if winerror is not None:
-        return winerror in _LOCKED_WINERROR
-    return isinstance(exc, PermissionError)
 
 
 def _unique_target(target: Path) -> Path:

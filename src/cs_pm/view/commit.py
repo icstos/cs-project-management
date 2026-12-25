@@ -56,8 +56,9 @@ def CommitView(*, vm: CommitViewModel, platform: FletPlatform) -> ui.Control:
     use_notices(page, vm)
     use_platform_requests(platform, vm)
 
-    # 换项目就重新探测：这是"提交前能看到真实待提交内容"的关键
-    ui.use_effect(lambda: page.run_task(vm.load_preview), [state.selected_id])
+    # 换项目就重新探测：这是"提交前能看到真实待提交内容"的关键。
+    # async setup 交给 flet 的 effect 任务：项目再变或卸载时上一条探测会被取消。
+    ui.use_effect(vm.load_preview, [state.selected_id])
 
     if not state.projects:
         return widgets.empty_state(
@@ -71,14 +72,14 @@ def CommitView(*, vm: CommitViewModel, platform: FletPlatform) -> ui.Control:
         spacing=T.GRID_GUTTER,
         vertical_alignment=CrossAxisAlignment.STRETCH,
         controls=[
-            Container(width=_PANE_WIDTH, content=_project_pane(state, vm, page)),
+            Container(width=_PANE_WIDTH, content=_project_pane(state, vm)),
             Container(expand=True, content=_commit_pane(state, vm, page)),
         ],
     )
 
 
 # --------------------------------------------------------------------------- 左栏
-def _project_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Control:
+def _project_pane(state: CommitState, vm: CommitViewModel) -> ui.Control:
     """左栏：选择项目。词条由共享构件画，两页（提交 / 拉取）形状一致。"""
     rows: list[ui.Control] = []
     for project in state.projects:
@@ -95,7 +96,9 @@ def _project_pane(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.
                     if changed
                     else []
                 ),
-                on_click=lambda _, target=project: page.run_task(vm.choose, target),
+                # ``choose`` 是同步的：只改选中项，探测由上面的加载 effect 接续，
+                # 一处入口只探测一次。
+                on_click=lambda _, target=project: vm.choose(target),
             )
         )
     return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
@@ -281,7 +284,7 @@ def _composer(state: CommitState, vm: CommitViewModel, page: ui.Page) -> ui.Cont
                             controls=[
                                 # shift_enter=True：Enter 提交、Shift+Enter 换行。
                                 # 多行输入框不会触发 on_submit，必须靠它。
-                                widgets.key_hint("Enter 提交 · Shift+Enter 换行"),
+                                widgets.muted("Enter 提交 · Shift+Enter 换行", size=11),
                                 widgets.filled(
                                     "提交中…"
                                     if state.committing

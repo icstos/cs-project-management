@@ -65,9 +65,14 @@ def PullView(*, vm: PullViewModel, active: bool) -> ui.Control:
     use_notices(page, vm)
 
     # 依赖只放"用户能改的选择"：切项目、换远程。探测结果不回写这两项，
-    # 因此不会出现"改一次状态就再抓一次"的回环。
+    # 因此不会出现"改一次状态就再抓一次"的回环。async setup 交给 flet 的 effect
+    # 任务：切走页签时（``active`` 变假）在途抓取会被取消，不白跑网络。
+    async def load_if_active() -> None:
+        if active:
+            await vm.load()
+
     ui.use_effect(
-        lambda: page.run_task(vm.load) if active else None,
+        load_if_active,
         [active, state.selected_id, state.selected_remote],
     )
 
@@ -268,7 +273,12 @@ def _remote_row(remote: Remote, *, tracked: bool, vm: PullViewModel) -> ui.Contr
         height=_REMOTE_ROW_HEIGHT,
         padding=Padding.symmetric(horizontal=SPACE["2"]),
         border_radius=T.RADIUS_SM,
-        tooltip=f"{remote.name}\n{remote.url}",
+        # 推送地址与抓取地址不同时（镜像 / fork）把两者都摆出来，否则只给抓取地址
+        tooltip=(
+            f"{remote.name}\n抓取：{remote.url}\n推送：{remote.push_url}"
+            if remote.pushes_elsewhere
+            else f"{remote.name}\n{remote.url}"
+        ),
         content=Row(
             spacing=T.FIELD_GAP,
             vertical_alignment=CrossAxisAlignment.CENTER,
@@ -481,19 +491,16 @@ def _remote_header(state: PullState, vm: PullViewModel, note: str = "") -> ui.Co
         vertical_alignment=CrossAxisAlignment.CENTER,
         controls=[
             widgets.muted("远程", size=11),
-            Container(
+            ui.SelectBox(
+                value=state.remote_name,
+                options=[
+                    ui.SelectOption(key=remote.name, text=remote.name)
+                    for remote in state.remotes
+                ],
+                editable=False,
                 width=150,
-                content=ui.SelectBox(
-                    value=state.remote_name,
-                    options=[
-                        ui.SelectOption(key=remote.name, text=remote.name)
-                        for remote in state.remotes
-                    ],
-                    editable=False,
-                    width=150,
-                    on_change=lambda e: vm.select_remote(widgets.event_value(e) or ""),
-                ).ui(),
-            ),
+                on_change=lambda e: vm.select_remote(widgets.event_value(e) or ""),
+            ).ui(),
             Container(expand=True),
             *([widgets.muted(note, size=11)] if note else []),
         ],

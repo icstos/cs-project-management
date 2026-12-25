@@ -56,8 +56,8 @@ def SettingsView(*, vm: SettingsViewModel, platform: FletPlatform) -> ui.Control
     use_platform_requests(platform, vm)
 
     # 读设置 + 探测 flet 各做一次；两者都是异步的，渲染不等它们
-    ui.use_effect(lambda: page.run_task(vm.load), [])
-    ui.use_effect(lambda: page.run_task(vm.probe_tool), [])
+    ui.on_mounted(vm.load)
+    ui.on_mounted(vm.probe_tool)
 
     header = widgets.page_header(
         "设置",
@@ -129,7 +129,7 @@ def _status_card(state: SettingsState, *, on_probe) -> ui.Control:
         ),
     ]
     if tool is not None:
-        # detail 形如 ``flet: 1.1.2``，前面不要再写一遍产品名
+        # detail 形如 ``flet: 1.2.0``，前面不要再写一遍产品名
         label = (tool.detail or "flet 可用") if tool.available else "未找到 flet 命令"
         pills.append(
             widgets.pill(

@@ -10,8 +10,6 @@ import ui
 from ui import (
     SPACE,
     Alignment,
-    Border,
-    Colors,
     Column,
     Container,
     CrossAxisAlignment,
@@ -19,14 +17,12 @@ from ui import (
     Icon,
     Icons,
     ListView,
-    Padding,
     Row,
     Switch,
     Text,
-    TextOverflow,
 )
 
-from cs_pm.models.dtos import Project, TreeStats
+from cs_pm.models.dtos import TreeStats
 from cs_pm.models.enums import Tone
 from cs_pm.view import design as T
 from cs_pm.view import widgets
@@ -46,9 +42,9 @@ def BuildView(*, vm: BuildViewModel, platform: FletPlatform) -> ui.Control:
     use_notices(page, vm)
     use_platform_requests(platform, vm)
 
-    # 只探测一次工具链；换项目时重新统计产物目录
-    ui.use_effect(lambda: page.run_task(vm.probe_tool), [])
-    ui.use_effect(lambda: page.run_task(vm.load_output), [state.plan])
+    # 只探测一次工具链；换项目时重新统计产物目录（effect 任务随依赖变化自动作废旧探测）
+    ui.on_mounted(vm.probe_tool)
+    ui.use_effect(vm.load_output, [state.plan])
 
     ui.use_dialog(
         archive_failed_dialog(
@@ -126,89 +122,19 @@ def BuildView(*, vm: BuildViewModel, platform: FletPlatform) -> ui.Control:
 
 # --------------------------------------------------------------------------- 左栏
 def _project_pane(state: BuildState, vm: BuildViewModel) -> ui.Control:
-    return widgets.surface(
-        expand=True,
-        padding=SPACE["3"],
-        content=Column(
-            expand=True,
-            spacing=SPACE["2"],
-            controls=[
-                Row(
-                    spacing=SPACE["2"],
-                    vertical_alignment=CrossAxisAlignment.CENTER,
-                    controls=[
-                        T.text(
-                            "选择项目",
-                            level=T.TextLevel.LABEL,
-                            weight=FontWeight.W_600,
-                            color=T.MUTED_TEXT,
-                        ),
-                        Container(expand=True),
-                        widgets.pill(str(len(state.projects)), dense=True),
-                    ],
-                ),
-                ListView(
-                    expand=True,
-                    spacing=SPACE["1"],
-                    controls=[
-                        _project_tile(
-                            project,
-                            output_name=vm.output_name(project),
-                            active=project.id == state.selected_id,
-                            locked=state.running,
-                            on_click=vm.select,
-                        )
-                        for project in state.projects
-                    ],
-                ),
-            ],
-        ),
-    )
-
-
-def _project_tile(
-    project: Project,
-    *,
-    output_name: str,
-    active: bool,
-    locked: bool,
-    on_click,
-) -> Container:
-    return Container(
-        key=f"build-project-{project.id}",
-        on_click=None if locked else lambda _: on_click(project),
-        border_radius=T.RADIUS_MD,
-        padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
-        bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
-        border=Border.only(
-            left=ui.BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)
-        ),
-        ink=not locked,
-        ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
-        opacity=1.0 if not locked or active else 0.55,
-        animate=T.animate(duration=T.DURATION_FAST),
-        content=Column(
-            spacing=SPACE["1"],
-            tight=True,
-            controls=[
-                T.text(
-                    project.name,
-                    level=T.TextLevel.BODY,
-                    weight=FontWeight.W_600 if active else FontWeight.W_500,
-                    color=Colors.ON_PRIMARY_CONTAINER if active else None,
-                    max_lines=1,
-                    overflow=TextOverflow.ELLIPSIS,
-                ),
-                T.text(
-                    output_name,
-                    level=T.TextLevel.CAPTION,
-                    color=Colors.ON_PRIMARY_CONTAINER if active else T.MUTED_TEXT,
-                    max_lines=1,
-                    overflow=TextOverflow.ELLIPSIS,
-                ),
-            ],
-        ),
-    )
+    """左栏：选择项目。与提交 / 拉取页共用同一套选择器，次行显示产物文件夹名。"""
+    rows: list[ui.Control] = [
+        widgets.picker_row(
+            key=f"build-project-{project.id}",
+            name=project.name,
+            meta=vm.output_name(project),
+            active=project.id == state.selected_id,
+            disabled=state.running,
+            on_click=lambda _, target=project: vm.select(target),
+        )
+        for project in state.projects
+    ]
+    return widgets.picker_pane(title="选择项目", count=len(state.projects), rows=rows)
 
 
 # --------------------------------------------------------------------------- 右栏

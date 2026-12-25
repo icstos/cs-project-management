@@ -2,8 +2,8 @@
 
 颜色、字号、排印律只来自 cs-ui；这里只固定间距、五级文字层级与语义色。
 三条硬约束：颜色只写角色名或语义函数（写死色值深色模式会瞎）；给 ``style`` 就必须
-显式给 ``color``（Flutter 整体替换 TextStyle，:func:`text` 已兜底，按钮例外见
-:func:`button_text_style`）；明暗不在本模块判断，由外壳重渲染驱动。
+显式给 ``color``（Flutter 整体替换 TextStyle，:func:`text` 已兜底）；明暗不在本模块
+判断，由外壳重渲染驱动。按钮的字体与颜色归 cs-ui 的 ``Button`` 自己管。
 """
 
 from __future__ import annotations
@@ -133,19 +133,6 @@ def text_style(
     )
 
 
-def button_text_style() -> TextStyle:
-    """按钮文字样式：带上 cs-ui 的字体族，**刻意不写颜色**。
-
-    Flet 把 ``TextStyle`` 下发给 Flutter 时是整体替换而非合并：自带的样式若不
-    写族名，按钮就静默退回系统字体，与页面其余文字不是同一套；若写了颜色，又
-    会盖掉 ``ButtonStyle.color`` 按状态给出的前景色（实心按钮的白字会变黑）。
-    所以这里只从 cs-ui 排印律取字号 / 行高 / 字距 / 字重 / 字体族，颜色留给按钮。
-    """
-    return tp.text_style(
-        _ROLE[TextLevel.BODY], weight=ui.FONT_WEIGHT["medium"], family="auto"
-    )
-
-
 def text(
     value: str,
     *,
@@ -242,8 +229,6 @@ SHELL_COLOR: ColorValue = Colors.SURFACE
 MUTED_TEXT: ColorValue = Colors.ON_SURFACE_VARIANT
 #: 发丝级分隔线 / 卡片描边
 BORDER_COLOR: ColorValue = Colors.OUTLINE_VARIANT
-#: 强调描边（需要更清晰边界时）
-STRONG_BORDER: ColorValue = Colors.OUTLINE
 #: 低对比信息面板底色
 PANEL_COLOR: ColorValue = Colors.SURFACE_CONTAINER
 #: 骨架屏的灰条底色

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import logging.handlers
+import os
 import platform
 import sys
 import threading
@@ -220,8 +221,9 @@ def _noise_limits(settings: LogSettings) -> dict[str, int]:
 
 
 def _resolve_level(level: int | str | None, settings: LogSettings) -> int:
+    """控制台级别：显式传入 > 环境变量（``settings.level_env``）> 默认值。"""
     if level is None:
-        level = settings.default_level
+        level = os.environ.get(settings.level_env) or settings.default_level
     if isinstance(level, int):
         return level
     resolved = logging.getLevelName(str(level).strip().upper())

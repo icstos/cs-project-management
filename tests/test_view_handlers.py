@@ -4,6 +4,10 @@ flet 的 ``Page.run_task`` 会在事件里做类型检查，传进普通方法�
 ``TypeError: handler must be a coroutine function`` —— 界面表现是"点了没反应"，而
 纯函数测试根本走不到视图，所以只能用源码扫描把这条约束钉住：扫出每个视图里
 ``run_task(vm.xxx, …)`` 的 xxx，再到该文件标注的视图模型类上确认它是协程。
+
+两口子分工：异步 **effect**（进入视图 / 依赖变化时自动跑）直接用 async setup
+交给 flet 托管（依赖一变或卸载就会取消上一条），不要包一层 ``run_task``；
+``run_task`` 只留给事件回调（``on_click`` / ``on_submit`` / ``on_save`` 等）。
 """
 
 from __future__ import annotations

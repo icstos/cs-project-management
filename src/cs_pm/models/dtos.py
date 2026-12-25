@@ -149,10 +149,6 @@ class Commit:
     def short_hash(self) -> str:
         return self.commit_hash[:8]
 
-    @property
-    def net(self) -> int:
-        return self.insertions - self.deletions
-
 
 @dataclass(frozen=True, slots=True)
 class CommitRow:
@@ -231,7 +227,6 @@ class RemoteComparison:
     remote_commits: tuple[Commit, ...] = ()
     local_only: frozenset[str] = frozenset()
     remote_only: frozenset[str] = frozenset()
-    checked_at: datetime | None = None
     error: str = ""
 
     @property
@@ -360,16 +355,13 @@ class Blocker:
 
     path: str
     reason: str
-    locked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class RemoveReport:
-    """一次递归删除的结果。``removed`` 是**已删掉**的文件数，失败时也可能大于 0。"""
+    """一次递归删除的结果；失败时 ``blockers`` 给出删不掉的具体路径。"""
 
     ok: bool
-    removed: int = 0
-    total: int = 0
     blockers: tuple[Blocker, ...] = ()
 
     @property

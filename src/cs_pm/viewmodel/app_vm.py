@@ -195,17 +195,21 @@ class AppViewModel(ViewModel[AppState]):
         self.projects_vm.start_create()
 
     def on_shortcut(self, shortcut: Shortcut) -> None:
-        """处理归一化后的键盘手势。未认识的手势直接忽略。"""
+        """处理归一化后的键盘手势。未认识的手势直接忽略。
+
+        键名取 flet 1.2 ``KeyboardEvent.key`` 的字符串值（``KeyboardKey`` 枚举成员）
+        ：主键盘数字是 ``"1"``…，小键盘是 ``"Numpad 1"``…，字母已是全大写。
+        """
         key = shortcut.key.upper()
         if shortcut.ctrl:
             match key:
-                case "1" | "NUMPAD1":
+                case "1" | "NUMPAD 1":
                     self.select_tab(Tab.PROJECTS)
-                case "2" | "NUMPAD2":
+                case "2" | "NUMPAD 2":
                     self.select_tab(Tab.VERSION)
-                case "3" | "NUMPAD3":
+                case "3" | "NUMPAD 3":
                     self.select_tab(Tab.BUILD)
-                case "4" | "NUMPAD4":
+                case "4" | "NUMPAD 4":
                     self.select_tab(Tab.SETTINGS)
                 case "N":
                     self.open_new_project()

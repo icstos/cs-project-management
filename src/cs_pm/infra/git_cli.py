@@ -269,7 +269,6 @@ class GitCli:
             remote_commits=tuple(_parse_log(remote_log.stdout)) if remote_log.ok else (),
             local_only=frozenset(local_only.stdout.split()),
             remote_only=frozenset(remote_only.stdout.split()),
-            checked_at=datetime.now(),
         )
 
     # ------------------------------------------------------------------ 远程维护

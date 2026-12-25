@@ -135,13 +135,15 @@ def use_platform_requests(platform: FletPlatform, vm: ViewModel) -> None:
     """``vm.request`` 只作依赖比较，真正要执行的那条经 ``claim_request`` 一次性取走。
 
     effect 每次挂载都会跑，直接判断非空会把上次请求重做一遍（切页签回来目录框自弹）。
+    async setup 交给 flet 的 effect 任务：新请求到来或组件卸载时，在途的系统对话框
+    任务会被取消。
     """
     request = vm.request
 
-    def setup() -> None:
+    async def setup() -> None:
         claimed = vm.claim_request()
         if claimed is not None:
-            platform.page.run_task(platform.perform, claimed, vm)
+            await platform.perform(claimed, vm)
 
     ui.use_effect(setup, [request])
 
@@ -175,7 +177,7 @@ def use_shortcuts(page: Page, vm: AppViewModel) -> None:
         def handler(event: ui.KeyboardEvent) -> None:
             if getattr(event, "shift", False):
                 return
-            vm.on_shortcut(Shortcut(key=event.key, ctrl=bool(event.ctrl)))
+            vm.on_shortcut(Shortcut(key=str(event.key), ctrl=bool(event.ctrl)))
 
         chained = chain_keyboard_handlers(previous, handler)
         page.on_keyboard_event = chained

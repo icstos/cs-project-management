@@ -50,8 +50,8 @@ def ReportsView(*, vm: ReportsViewModel, platform: FletPlatform) -> ui.Control:
     use_notices(page, vm)
     use_platform_requests(platform, vm)
 
-    # 项目 / 时间范围一变就重新聚合
-    ui.use_effect(lambda: page.run_task(vm.load), [state.project_id, state.days])
+    # 项目 / 时间范围一变就重新聚合；async setup 在筛选再变或卸载时会被取消
+    ui.use_effect(vm.load, [state.project_id, state.days])
 
     # 整页滚动：固定高度的图表 + 全量展开的明细表。
     # 若把明细表设成 expand 并让它内部滚动，小窗口下表格只剩一两行，
@@ -104,24 +104,21 @@ def _toolbar(state: ReportsState, vm: ReportsViewModel, page: ui.Page) -> ui.Con
                 spacing=SPACE["2"],
                 vertical_alignment=CrossAxisAlignment.CENTER,
                 controls=[
-                    Container(
-                        width=240,
-                        content=SelectBox(
-                            value=str(state.project_id)
-                            if state.project_id is not None
-                            else "all",
-                            options=[
-                                ui.SelectOption(key="all", text="全部项目"),
-                                *[
-                                    ui.SelectOption(key=str(p.id), text=p.name)
-                                    for p in state.projects
-                                ],
+                    SelectBox(
+                        value=str(state.project_id)
+                        if state.project_id is not None
+                        else "all",
+                        options=[
+                            ui.SelectOption(key="all", text="全部项目"),
+                            *[
+                                ui.SelectOption(key=str(p.id), text=p.name)
+                                for p in state.projects
                             ],
-                            editable=False,
-                            width=240,
-                            on_change=pick_project,
-                        ).ui(),
-                    ),
+                        ],
+                        editable=False,
+                        width=240,
+                        on_change=pick_project,
+                    ).ui(),
                     Container(expand=True),
                     *(
                         [

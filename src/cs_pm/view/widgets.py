@@ -18,6 +18,7 @@ from ui import (
     BorderSide,
     Button,
     ButtonStyle,
+    ButtonVariant,
     Colors,
     Column,
     Container,
@@ -39,7 +40,6 @@ from ui import (
     StyleType,
     Tag,
     Text,
-    TextAlign,
     TextOverflow,
     VerticalDivider,
 )
@@ -54,6 +54,7 @@ __all__ = [
     "command_steps",
     "confirm_dialog",
     "danger",
+    "divider",
     "empty_state",
     "event_value",
     "filled",
@@ -62,7 +63,6 @@ __all__ = [
     "hint_row",
     "icon_action",
     "inline_error",
-    "key_hint",
     "metric",
     "muted",
     "outlined",
@@ -115,16 +115,9 @@ def muted(
     )
 
 
-def key_hint(keys: str) -> ui.Kbd:
-    """快捷键角标（cs-ui 的键帽，按 ``+`` 自动拆成多顶）。"""
-    return ui.Kbd(keys)
-
-
 # --------------------------------------------------------------------------- 按钮
-def _button_style() -> ButtonStyle:
-    """按钮文字的族名与回退栈走 cs-ui 排印律，颜色仍由按钮状态色决定。"""
-    return ButtonStyle(text_style=T.button_text_style())
-
+# 四种意图对应 cs-ui 的款式与语义色。款式显式写出（不依赖 ``plain`` / 默认推断）；
+# 字体族、字号与状态色由 cs-ui ``Button`` 统一补齐，这里不再自带 ``TextStyle``。
 
 def filled(
     text: str,
@@ -143,8 +136,8 @@ def filled(
         disabled=disabled,
         visible=visible,
         tooltip=tooltip,
-        style=_button_style(),
         style_type=StyleType.PRIMARY,
+        variant=ButtonVariant.SOLID,
     )
 
 
@@ -165,9 +158,8 @@ def outlined(
         disabled=disabled,
         visible=visible,
         tooltip=tooltip,
-        style=_button_style(),
         style_type=StyleType.PRIMARY,
-        plain=True,
+        variant=ButtonVariant.OUTLINE,
     )
 
 
@@ -184,7 +176,7 @@ def text_btn(
         icon=icon,
         on_click=on_click,
         disabled=disabled,
-        style=_button_style(),
+        variant=ButtonVariant.TEXT,
     )
 
 
@@ -201,8 +193,8 @@ def danger(
         icon=icon,
         on_click=on_click,
         disabled=disabled,
-        style=_button_style(),
         style_type=StyleType.ERROR,
+        variant=ButtonVariant.SOLID,
     )
 
 
@@ -453,19 +445,26 @@ def picker_row(
     meta: str,
     active: bool,
     badges: Sequence[ui.Control] = (),
-    on_click,
+    on_click=None,
     key: str | None = None,
+    disabled: bool = False,
 ) -> Container:
-    """列表里的一行：名字 + 可选角标 + 次行说明；选中淡底 + 左侧强调竖条。"""
+    """列表里的一行：名字 + 可选角标 + 次行说明；选中淡底 + 左侧强调竖条。
+
+    ``disabled`` 用于"正在用着、不许切走"的场景（打包进行中）：不响应点击，
+    未选中项降一点透明度，形状与排列不变。
+    """
+    interactive = on_click is not None and not disabled
     return Container(
         key=key,
-        on_click=on_click,
+        on_click=on_click if interactive else None,
         border_radius=T.RADIUS_MD,
         padding=Padding.symmetric(horizontal=SPACE["2"], vertical=SPACE["2"]),
         bgcolor=Colors.PRIMARY_CONTAINER if active else Colors.TRANSPARENT,
         border=Border.only(left=BorderSide(3, Colors.PRIMARY if active else Colors.TRANSPARENT)),
-        ink=True,
-        ink_color=ui.overlay(0.06, role=Colors.PRIMARY),
+        ink=interactive,
+        ink_color=ui.overlay(0.06, role=Colors.PRIMARY) if interactive else None,
+        opacity=1.0 if not disabled or active else 0.55,
         animate=T.animate(duration=T.DURATION_FAST),
         content=Column(
             spacing=SPACE["1"],
@@ -491,6 +490,8 @@ def picker_row(
                     meta or "—",
                     level=T.TextLevel.CAPTION,
                     color=Colors.ON_PRIMARY_CONTAINER if active else T.MUTED_TEXT,
+                    max_lines=1,
+                    overflow=TextOverflow.ELLIPSIS,
                 ),
             ],
         ),
@@ -687,43 +688,20 @@ def empty_state(
     *,
     action: ui.Control | None = None,
 ) -> Container:
-    """空状态：柔和图标 + 标题 + 一句引导 + 可选主操作。
+    """空状态：直接复用 cs-ui 的 ``empty_block``（图标 + 主文 + 引导 + 可选入口）。
 
-    比 cs-ui 的 ``empty_block`` 多一个"下一步"按钮 —— 空态的价值就在于告诉用户
-    现在该做什么，只有文字没有入口等于没说完。
+    外层套一个居中、``expand`` 的容器，放进 ``surface(expand=True)`` 时仍铺满并居中；
+    ``height=None`` 让 empty_block 不自己定高，由父容器决定留白。
     """
     return Container(
         expand=True,
         alignment=Alignment.CENTER,
-        padding=SPACE["8"],
-        content=Column(
-            horizontal_alignment=CrossAxisAlignment.CENTER,
-            spacing=SPACE["3"],
-            tight=True,
-            controls=[
-                Container(
-                    width=56,
-                    height=56,
-                    border_radius=T.RADIUS_XL,
-                    bgcolor=T.PANEL_COLOR,
-                    border=T.hairline(),
-                    alignment=Alignment.CENTER,
-                    content=Icon(icon, size=T.ICON_LG + 6, color=T.MUTED_TEXT),
-                ),
-                T.text(title_text, level=T.TextLevel.TITLE),
-                T.text(
-                    hint,
-                    level=T.TextLevel.BODY,
-                    color=T.MUTED_TEXT,
-                    text_align=TextAlign.CENTER,
-                    max_lines=3,
-                ),
-                *(
-                    [Container(content=action, margin=Padding.only(top=SPACE["2"]))]
-                    if action
-                    else []
-                ),
-            ],
+        content=ui.empty_block(
+            text=title_text,
+            hint=hint,
+            icon=icon,
+            action=action,
+            height=None,
         ),
     )
 

@@ -29,6 +29,7 @@ from ui import (
     SafeArea,
     TextOverflow,
 )
+from ui.core.events import truthy
 
 from cs_pm.models.enums import Tone
 from cs_pm.models.settings import APP_VERSION, SIDE_TITLE
@@ -101,7 +102,7 @@ def AppShell(*, vm: AppViewModel, platform: FletPlatform) -> ui.Control:
     # 钩子的数量与顺序必须在每次渲染中保持一致，因此全部集中在顶部无条件调用。
     use_notices(page, vm)
     use_shortcuts(page, vm)
-    ui.use_effect(lambda: page.run_task(vm.bootstrap), [])
+    ui.on_mounted(vm.bootstrap)
 
     match state.tab:
         case Tab.VERSION:
@@ -203,7 +204,7 @@ def _sidebar_row(
         ),
         animate=T.animate(duration=T.DURATION_FAST),
         on_click=lambda _: on_select(),
-        on_hover=lambda e: set_hovered(str(e.data).lower() == "true"),
+        on_hover=lambda e: set_hovered(truthy(e.data)),
         content=Row(
             spacing=SPACE["2"],
             vertical_alignment=CrossAxisAlignment.CENTER,
@@ -359,7 +360,11 @@ def _status_bar(state: AppState, vm: AppViewModel) -> Container:
                     show_dot=False,
                     divider=False,
                     actions=[
-                        widgets.key_hint(_SHORTCUT_HINT),
+                        # 与左侧“更新于 …”拉开一档：纯文字提示不再自带键帽的框体留白
+                        Container(
+                            padding=Padding.only(left=SPACE["3"]),
+                            content=widgets.muted(_SHORTCUT_HINT, size=11),
+                        ),
                         widgets.icon_action(
                             Icons.REFRESH,
                             "刷新全部",
